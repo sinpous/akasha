@@ -60,6 +60,28 @@ class TranslationAgentTest {
     }
 
     @Test
+    fun `throwing primary falls through without cancelling translation stream`() = runTest {
+        val throwing = object : LlmProvider {
+            override val id = "throwing"
+            override fun stream(request: LlmRequest): Flow<LlmDelta> = flow { throw error() }
+            override suspend fun complete(request: LlmRequest) = Result.failure<String>(error())
+            override suspend fun listModels() = Result.success(emptyList<String>())
+        }
+        val agent = TranslationAgent(
+            listOf(
+                TranslationBackend(throwing, "bad"),
+                TranslationBackend(FakeLlmProvider(responseText = "recovered", tokenIntervalMs = 0), "good"),
+            ),
+            TranslationPrompt("translate"),
+        )
+
+        val completed = agent.translate(flowOf(AsrEvent.Final("句子", 0, 100, null))).toList()
+            .filterIsInstance<TranslationEvent.Completed>()
+
+        assertEquals("recovered", completed.single().translatedText)
+    }
+
+    @Test
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun `fifty flaky sentences all reach terminal state without blocking followers`() = runTest {
         val primary = FakeLlmProvider(
@@ -114,6 +136,27 @@ class TranslationAgentTest {
         )
         val events = agent.translate(flowOf(AsrEvent.Final("原文", 0, 1, null))).toList()
         assertEquals("offline", events.filterIsInstance<TranslationEvent.Completed>().single().translatedText)
+    }
+
+    @Test
+    fun `local timeout marks each sentence unavailable without blocking followers`() = runTest {
+        val agent = TranslationAgent(
+            backends = emptyList(),
+            prompt = TranslationPrompt("translate"),
+            localFallback = LocalMachineTranslator {
+                delay(1_000)
+                Result.success("too late")
+            },
+            requestTimeoutMs = 100,
+        )
+        val input = flow {
+            emit(AsrEvent.Final("第一句", 0, 1, null))
+            emit(AsrEvent.Final("第二句", 2, 3, null))
+        }
+
+        val events = agent.translate(input).toList()
+
+        assertEquals(2, events.filterIsInstance<TranslationEvent.Unavailable>().size)
     }
 
     private fun agent(now: () -> Long) = TranslationAgent(

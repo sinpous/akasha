@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.akasha.core.datastore.ApiKeyStore
 import dev.akasha.core.datastore.ProviderProbe
 import dev.akasha.core.datastore.SettingsRepository
+import dev.akasha.core.model.LocalTranslationModelState
 import dev.akasha.core.model.ProviderProfile
 import dev.akasha.core.model.RoutingPolicy
 import kotlinx.coroutines.flow.Flow
@@ -52,6 +53,26 @@ class SettingsScreenTest {
         compose.onNodeWithContentDescription(context.getString(R.string.routing_title)).performClick()
 
         compose.onNodeWithText(context.getString(R.string.tts_builtin_local)).assertIsDisplayed()
+    }
+
+    @Test
+    fun routingShowsReadyLocalTranslationModel() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = FakeSettingsRepository()
+        compose.setContent {
+            MaterialTheme {
+                SettingsScreen(
+                    repository,
+                    ProviderProbe(OkHttpClient(), EmptyKeyStore()),
+                    localTranslationModelState = LocalTranslationModelState.Ready,
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.routing_title)).performClick()
+
+        compose.onNodeWithText(context.getString(R.string.local_translation_ready)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.manage_local_translation)).assertIsDisplayed()
     }
 }
 

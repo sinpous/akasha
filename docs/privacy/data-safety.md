@@ -12,6 +12,7 @@
 
 - `offlineOnly` is enforced by a transport interceptor shared by every OkHttp client. When enabled, requests fail before socket I/O.
 - HTTPS is required for public endpoints. Certificate pins are supported for user-controlled/self-hosted endpoints and are not imposed on third-party services whose certificates rotate outside the user's control.
+- On Android 12 and later, local Chinese-to-English fallback uses only a system translation capability reported as on-device. Akasha does not download translation models or add a translation SDK; users manage the system-owned model through an explicit settings action.
 
 ## Logging and release checks
 

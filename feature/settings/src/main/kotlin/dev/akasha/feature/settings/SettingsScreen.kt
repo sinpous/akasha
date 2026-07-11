@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -76,6 +77,7 @@ import dev.akasha.core.datastore.ProbeResult
 import dev.akasha.core.datastore.ProviderProbe
 import dev.akasha.core.datastore.SettingsRepository
 import dev.akasha.core.model.BuiltInTtsProviderIds
+import dev.akasha.core.model.LocalTranslationModelState
 import dev.akasha.core.model.ProviderKind
 import dev.akasha.core.model.ProviderProfile
 import dev.akasha.core.model.RoutingPolicy
@@ -99,6 +101,8 @@ fun SettingsScreen(
     onDeleteSessions: suspend () -> Unit = {},
     onExportSessions: () -> Unit = {},
     allowedCleartextHosts: Set<String> = emptySet(),
+    localTranslationModelState: LocalTranslationModelState = LocalTranslationModelState.Unavailable,
+    onManageLocalTranslationModel: () -> Unit = {},
 ) {
     val profiles by repository.observeProfiles().collectAsState(initial = emptyList())
     val routingPolicy by repository.observeRoutingPolicy().collectAsState(initial = null)
@@ -144,8 +148,10 @@ fun SettingsScreen(
             SettingsPage.ROUTING -> RoutingPolicyPage(
                 profiles = profiles,
                 initial = routingPolicy,
+                localTranslationModelState = localTranslationModelState,
                 snackbar = snackbar,
                 onBack = { page = SettingsPage.LIST },
+                onManageLocalTranslationModel = onManageLocalTranslationModel,
                 onSaved = {
                     repository.setRoutingPolicy(it).onSuccess { page = SettingsPage.LIST }
                 },
@@ -603,8 +609,10 @@ private fun HeadersEditor(headers: List<HeaderField>, onChange: (List<HeaderFiel
 private fun RoutingPolicyPage(
     profiles: List<ProviderProfile>,
     initial: RoutingPolicy?,
+    localTranslationModelState: LocalTranslationModelState,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
+    onManageLocalTranslationModel: () -> Unit,
     onSaved: suspend (RoutingPolicy) -> Result<Unit>,
 ) {
     val scope = rememberCoroutineScope()
@@ -693,6 +701,9 @@ private fun RoutingPolicyPage(
             }
             item { SettingSwitch(stringResource(R.string.offline_only), offlineOnly) { offlineOnly = it } }
             item {
+                LocalTranslationModelControl(localTranslationModelState, onManageLocalTranslationModel)
+            }
+            item {
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
@@ -715,6 +726,51 @@ private fun RoutingPolicyPage(
                         }
                     },
                 ) { Text(stringResource(R.string.save_routing)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalTranslationModelControl(
+    state: LocalTranslationModelState,
+    onManage: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.local_translation_model), style = MaterialTheme.typography.titleSmall)
+        Text(
+            stringResource(
+                when (state) {
+                    LocalTranslationModelState.Unavailable -> R.string.local_translation_unavailable
+                    LocalTranslationModelState.AvailableToDownload -> R.string.local_translation_download_available
+                    LocalTranslationModelState.Downloading -> R.string.local_translation_downloading
+                    LocalTranslationModelState.Ready -> R.string.local_translation_ready
+                },
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (state != LocalTranslationModelState.Unavailable) {
+            OutlinedButton(onClick = onManage) {
+                Icon(
+                    if (state == LocalTranslationModelState.AvailableToDownload) {
+                        Icons.Default.Download
+                    } else {
+                        Icons.Default.Settings
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    stringResource(
+                        if (state == LocalTranslationModelState.AvailableToDownload) {
+                            R.string.download_local_translation
+                        } else {
+                            R.string.manage_local_translation
+                        },
+                    ),
+                )
             }
         }
     }

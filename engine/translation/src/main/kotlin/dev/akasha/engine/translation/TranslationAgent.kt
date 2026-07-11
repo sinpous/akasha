@@ -5,6 +5,7 @@ import dev.akasha.provider.api.LlmDelta
 import dev.akasha.provider.api.LlmRequest
 import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
@@ -54,6 +55,7 @@ class TranslationAgent(
                 is AsrEvent.Final -> {
                     val key = key(event.startMs)
                     draftJobs.remove(key)?.cancel()
+                    draftedKeys.remove(key)
                     launch { translateOne(key, event.text, isDraft = false, hotWords, userGlossary) }
                 }
                 is AsrEvent.Error -> Unit
@@ -78,16 +80,21 @@ class TranslationAgent(
             val context = historyMutex.withLock { history.toList() }
             val messages = prompt.messages(source, context, hotWords, userGlossary)
             for (backend in backends) {
-                val translated = withTimeoutOrNull(requestTimeoutMs) {
-                    streamBackend(key, source, isDraft, backend, messages)
+                val translated = failureAsNull {
+                    withTimeoutOrNull(requestTimeoutMs) {
+                        streamBackend(key, source, isDraft, backend, messages)
+                    }
                 }
                 if (!translated.isNullOrBlank()) {
                     send(TranslationEvent.Completed(key, source, isDraft, translated))
                     if (!isDraft) remember(source, translated)
                     return
                 }
+                send(TranslationEvent.Delta(key, source, isDraft, ""))
             }
-            val local = localFallback?.translate(source)?.getOrNull()
+            val local = failureAsNull {
+                withTimeoutOrNull(requestTimeoutMs) { localFallback?.translate(source)?.getOrNull() }
+            }
             if (!local.isNullOrBlank()) {
                 send(TranslationEvent.Delta(key, source, isDraft, local))
                 send(TranslationEvent.Completed(key, source, isDraft, local))
@@ -133,6 +140,14 @@ class TranslationAgent(
     }
 
     private fun key(startMs: Long) = "utterance-$startMs"
+
+    private suspend fun <T> failureAsNull(block: suspend () -> T): T? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
 
     private companion object {
         const val DRAFT_AFTER_MS = 6_000L

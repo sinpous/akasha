@@ -48,6 +48,13 @@
     <string name="asr_fallback_local">识别失败时切换本地模型</string>
     <string name="tts_fallback_system">语音失败时切换系统 TTS</string>
     <string name="offline_only">隐私模式（仅离线）</string>
+    <string name="local_translation_model">中英本地翻译模型</string>
+    <string name="local_translation_unavailable">此设备不支持系统端侧翻译</string>
+    <string name="local_translation_download_available">模型尚未安装，可在系统页面下载</string>
+    <string name="local_translation_downloading">系统正在下载模型</string>
+    <string name="local_translation_ready">模型已在设备上，可离线翻译</string>
+    <string name="download_local_translation">打开系统下载页面</string>
+    <string name="manage_local_translation">管理系统翻译模型</string>
     <string name="save_routing">保存路由策略</string>
     <string name="no_compatible_provider">没有兼容的服务</string>
     <string name="routing_provider_required">请先配置对话与识别服务</string>

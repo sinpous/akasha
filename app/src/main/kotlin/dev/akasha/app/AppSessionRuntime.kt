@@ -25,6 +25,7 @@ import dev.akasha.engine.pipeline.SessionOrchestrator
 import dev.akasha.engine.pipeline.SessionUiState
 import dev.akasha.engine.translation.TranslationAgent
 import dev.akasha.engine.translation.TranslationBackend
+import dev.akasha.engine.translation.LocalMachineTranslator
 import dev.akasha.engine.translation.TranslationPrompt
 import dev.akasha.provider.api.AsrEvent
 import dev.akasha.provider.api.AsrOptions
@@ -53,6 +54,7 @@ class AppSessionRuntime(
     context: Context,
     private val settings: SettingsRepository,
     private val snapshots: SessionSnapshotStore,
+    private val localTranslator: LocalMachineTranslator? = null,
 ) : Closeable {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -115,8 +117,13 @@ class AppSessionRuntime(
         val cloudTranslation = TranslationAgent(
             built.llms.map { TranslationBackend(it.provider, it.model) },
             TranslationPrompt.fromAssets(appContext),
+            localFallback = localTranslator,
         )
-        val offlineTranslation = TranslationAgent(emptyList(), TranslationPrompt.fromAssets(appContext))
+        val offlineTranslation = TranslationAgent(
+            emptyList(),
+            TranslationPrompt.fromAssets(appContext),
+            localFallback = localTranslator,
+        )
         val explanationAgent = built.llms.firstOrNull()?.let { backend ->
             ExplanationAgent(
                 backend.provider,

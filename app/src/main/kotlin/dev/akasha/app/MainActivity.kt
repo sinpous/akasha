@@ -81,7 +81,10 @@ class MainActivity : ComponentActivity() {
         get() = if (BuildConfig.DEBUG) setOf(DEBUG_TEST_API_HOST) else emptySet()
     private val providerProbe by lazy { ProviderProbe(OkHttpClient(), apiKeyStore, debugCleartextHosts) }
     private val sessionStore by lazy { RoomSessionSnapshotStore.create(applicationContext) }
-    private val sessionRuntime by lazy { AppSessionRuntime(applicationContext, settingsRepository, sessionStore) }
+    private val localTranslator by lazy { AndroidLocalMachineTranslator(applicationContext) }
+    private val sessionRuntime by lazy {
+        AppSessionRuntime(applicationContext, settingsRepository, sessionStore, localTranslator)
+    }
     private val systemTts by lazy { SystemTtsProvider(applicationContext) }
     private val playbackController by lazy {
         TtsPlaybackController(
@@ -185,6 +188,7 @@ class MainActivity : ComponentActivity() {
                     val activeCaptureSource by captureSourceMode.collectAsState()
                     val sessionState by sessionRuntime.state.collectAsState()
                     val runtimeDiagnostics by sessionRuntime.diagnostics.collectAsState()
+                    val localTranslationModelState by localTranslator.modelState.collectAsState()
                     val notificationPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
                     ) { granted ->
@@ -357,6 +361,16 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             allowedCleartextHosts = debugCleartextHosts,
+                            localTranslationModelState = localTranslationModelState,
+                            onManageLocalTranslationModel = {
+                                if (!localTranslator.openModelSettings()) {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        R.string.local_translation_settings_unavailable,
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                            },
                         )
                     } else {
                         var output by remember { mutableStateOf(SessionOutputMode.SubtitleOnly) }
@@ -455,6 +469,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        lifecycleScope.launch { localTranslator.refresh() }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             bindCaptureService()
         }
@@ -482,6 +497,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         sessionRuntime.close()
+        localTranslator.close()
         bluetoothRouteManager.close()
         playbackController.close()
         ttsRouter.close()

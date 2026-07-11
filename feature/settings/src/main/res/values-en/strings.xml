@@ -48,6 +48,13 @@
     <string name="asr_fallback_local">Fall back to local ASR</string>
     <string name="tts_fallback_system">Fall back to system TTS</string>
     <string name="offline_only">Privacy mode (offline only)</string>
+    <string name="local_translation_model">Local Chinese-English translation</string>
+    <string name="local_translation_unavailable">System on-device translation is unavailable on this device</string>
+    <string name="local_translation_download_available">The model is not installed; download it from the system page</string>
+    <string name="local_translation_downloading">The system is downloading the model</string>
+    <string name="local_translation_ready">The model is on this device and ready offline</string>
+    <string name="download_local_translation">Open system download page</string>
+    <string name="manage_local_translation">Manage system translation model</string>
     <string name="save_routing">Save routing policy</string>
     <string name="no_compatible_provider">No compatible provider</string>
     <string name="routing_provider_required">Configure a chat and ASR provider first</string>

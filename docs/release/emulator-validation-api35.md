@@ -30,12 +30,21 @@ Verified:
 - A real API 35 `SystemTtsProvider` instrumentation test synthesized an English clarification into non-empty PCM16 blocks and a terminal block through Google TTS.
 - Clarification actions now force a one-shot ducked read even in subtitle-only mode. Unit tests cover forced playback, provider fallback, recovery after an all-provider failure, and the Compose clarification callback.
 - Fresh installs of the final S29 Debug and minified test-signed Release APKs both cold-started with their activities resumed; five seconds later their PIDs remained alive and both crash buffers were empty.
+- Android System Intelligence was present as the API 35 system translation service. Akasha reports the Chinese-to-English model state, never starts a model download, and invokes translation only when the system reports an on-device model.
+- The cloud translation failure chain now isolates provider exceptions and timeouts before trying the system on-device fallback; a failed sentence cannot cancel subsequent translation work.
+- The app translation instrumentation test and all three settings instrumentation tests passed after switching the app module to `AndroidJUnitRunner`.
+- Fresh installs of the final S30 Debug and minified test-signed Release APKs both completed cold starts with `MainActivity` resumed. Five seconds later both PIDs were alive and both crash buffers were empty; the Release package was not debuggable.
 
 Build evidence:
 
 - `./gradlew build checkModuleBoundaries --max-workers=2`: 2104 tasks, successful.
 - `./gradlew :feature:settings:connectedDebugAndroidTest --max-workers=2`: 2 tests, successful.
 - `./gradlew :provider:system-tts:connectedDebugAndroidTest --max-workers=2`: 1 test, successful.
+- `./gradlew :app:connectedDebugAndroidTest --max-workers=2`: 1 test, successful.
+- `./gradlew :feature:settings:connectedDebugAndroidTest --max-workers=2`: 3 S30 tests, successful.
+- Final `./gradlew build checkModuleBoundaries --max-workers=2`: 2104 tasks, successful in 2m43s after the S30 review fixes.
+- S30 Debug APK: v2 signed, SHA-256 `09d401fec4e0588a0c4702ee2f3f1819edfd6c086696031036d0c90233f49473`.
+- S30 test-signed Release APK: v3 signed, SHA-256 `2052d3372d7d04c539341ab1c68e1938026d3b090c4d813d25daa169fc7a58c2`.
 - `scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release-test-signed.apk`: passed.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

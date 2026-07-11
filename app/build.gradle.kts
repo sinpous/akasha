@@ -16,6 +16,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"${providers.gradleProperty("distributionChannel").orElse("direct").get()}\"")
     }
 
@@ -78,6 +79,9 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.junit.jupiter)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }
 
 tasks.withType<Test>().configureEach {
