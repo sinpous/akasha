@@ -24,4 +24,4 @@ interface AudioCaptureSource : Closeable {
 }
 
 /** Signals that the device cannot initialize or continue microphone capture. */
-class AudioCaptureException(message: String) : IllegalStateException(message)
+open class AudioCaptureException(message: String) : IllegalStateException(message)

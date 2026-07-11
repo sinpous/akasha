@@ -70,7 +70,7 @@ import dev.akasha.engine.pipeline.MtUiState
 import dev.akasha.engine.pipeline.SessionUiState
 import dev.akasha.engine.pipeline.SessionUtterance
 
-enum class MicrophoneMode { Phone, Headset, LeAudio }
+enum class MicrophoneMode { Phone, Headset, LeAudio, Meeting }
 enum class SessionOutputMode { SubtitleOnly, TtsWithDuck, TtsWithPause }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,6 +88,7 @@ fun SessionScreen(
     onDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
     leAudioEnhancedAvailable: Boolean = false,
+    meetingCaptureAvailable: Boolean = false,
 ) {
     var confirmHeadset by remember { mutableStateOf(false) }
     var pendingMicrophoneMode by remember { mutableStateOf(MicrophoneMode.Headset) }
@@ -119,7 +120,7 @@ fun SessionScreen(
                 outputMode,
                 paused,
                 onMicrophoneMode = { mode ->
-                    if (mode == MicrophoneMode.Phone) onMicrophoneMode(mode) else {
+                    if (mode == MicrophoneMode.Phone || mode == MicrophoneMode.Meeting) onMicrophoneMode(mode) else {
                         pendingMicrophoneMode = mode
                         confirmHeadset = true
                     }
@@ -127,6 +128,7 @@ fun SessionScreen(
                 onOutputMode,
                 onPaused,
                 leAudioEnhancedAvailable,
+                meetingCaptureAvailable,
             )
         },
     ) { padding ->
@@ -291,6 +293,7 @@ private fun SessionControls(
     onOutputMode: (SessionOutputMode) -> Unit,
     onPaused: (Boolean) -> Unit,
     leAudioEnhancedAvailable: Boolean,
+    meetingCaptureAvailable: Boolean,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -320,6 +323,14 @@ private fun SessionControls(
                         selected = microphoneMode == MicrophoneMode.LeAudio,
                         onClick = { onMicrophoneMode(MicrophoneMode.LeAudio) },
                         label = { Text(stringResource(R.string.le_audio_microphone)) },
+                        leadingIcon = { Icon(Icons.Default.GraphicEq, null) },
+                    )
+                }
+                if (meetingCaptureAvailable) item {
+                    FilterChip(
+                        selected = microphoneMode == MicrophoneMode.Meeting,
+                        onClick = { onMicrophoneMode(MicrophoneMode.Meeting) },
+                        label = { Text(stringResource(R.string.meeting_capture)) },
                         leadingIcon = { Icon(Icons.Default.GraphicEq, null) },
                     )
                 }
