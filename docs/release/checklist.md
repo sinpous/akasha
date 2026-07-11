@@ -1,7 +1,7 @@
 # Release checklist
 
 - [ ] Run `./gradlew build :app:bundleRelease checkModuleBoundaries`, then scan both `app-release.apk` and `app-release.aab` with `scripts/scan_release_secrets.sh`.
-- [ ] Run Macrobenchmark on representative flagship and mid-range physical devices; archive raw JSON results.
+- [ ] Run `./gradlew :benchmark:connectedBenchmarkAndroidTest` on representative flagship and mid-range physical devices; archive the cold-start and 500-sentence-scroll raw JSON results.
 - [ ] Capture a 30-minute session with Battery Historian and record CPU and battery values in the KPI JSON.
 - [ ] Run `scripts/check_kpi.py <device-metrics.json>`; every KPI must pass before promotion.
 - [ ] Submit the same compact JSON to the `Android CI` workflow's `device_metrics_json` input; the `physical-device-kpi` job must pass.

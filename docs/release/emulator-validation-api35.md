@@ -65,6 +65,9 @@ Verified:
 - The S03 Ollama flow now permits connection testing before a model has been selected. A loopback `/v1/models` response populated `qwen2.5:7b`, the profile saved successfully, and the complete cold-start-to-save path stayed within the six-click acceptance limit.
 - Local and private cleartext Ollama endpoints now pass Android network security and can create an OpenAI-compatible client without an API key. Public HTTPS profiles still require an encrypted stored key, blank local credentials omit the `Authorization` header, and both provider probes and provider traffic reject redirects without following their targets.
 - The final S41 minified Release APK installed directly over existing app data and completed an 856 ms cold start. Five seconds later PID `29965` was alive, `MainActivity` remained resumed, the microphone foreground service was active, the crash buffer contained no record, and the package was not debuggable.
+- S17 Macrobenchmark now targets a minified, non-debuggable `benchmark` app variant instead of Debug. Its exported 500-sentence fixture activity exists only in that variant; the Release manifest contains neither the fixture nor its test data.
+- After a fresh benchmark-app install, setup matched and dismissed the English privacy acknowledgement before measurement. The API 35 cold-start Macrobenchmark then passed 10/10 iterations with `timeToInitialDisplayMs` 914.3 ms minimum, 973.1 ms median, and 1,093.7 ms maximum. The 500-sentence subtitle-scroll Macrobenchmark passed 5/5 iterations with a median 503 measured frames; emulator CPU frame duration was P50 21.4 ms and P95 34.5 ms.
+- AndroidX Benchmark was updated from 1.3.3 to 1.4.1 because the former unconditionally requested obsolete external-storage permission on API 35 before executing a test. The final S42 Release completed a 996 ms cold start; after acknowledging the fresh-install notice and granting microphone permission, its foreground service was active, PID `6295` remained alive, and crash/FATAL buffers were empty.
 
 Build evidence:
 
@@ -136,5 +139,11 @@ Build evidence:
 - S41 Gradle-signed Release APK: v2 signed, SHA-256 `ae25a03bc49873db961b11df5aa1535a765ed1f79afb332782595de6768fc2ba`.
 - S41 Gradle-signed Release AAB: SHA-256 `4bc13e20603480ed51bb8df2458eb7b77ca0ae387ace1a559890d5d85654cc61`.
 - S41 Release APK/AAB and source-tree credential scans passed.
+- S42 `:benchmark:connectedBenchmarkAndroidTest` passed the fresh-install 10-iteration cold-start test in 59.180 seconds and the 5-iteration 500-sentence scroll test in 135.631 seconds when run separately on API 35. Emulator-only benchmark suppressions were used, so these values are functional evidence rather than promotion KPI evidence.
+- Final S42 `./gradlew build :app:bundleRelease checkModuleBoundaries --max-workers=2 --no-build-cache`: 2,225 tasks succeeded, including the minified benchmark variant, Debug/Release tests, Lint, R8, module boundaries, signed APKs, and the signed Release AAB.
+- S42 Debug APK: v2 signed, SHA-256 `ccc7de25c9212e6a6df3298c5672dafa114c07ba6e45895983c9d09a2bb845d6`.
+- S42 Gradle-signed Release APK: v2 signed, SHA-256 `d9d4ebe700b89440d4ab17c61a7595b00ad95d0fc1982b4d75ba3adcdddd39f6`.
+- S42 Gradle-signed Release AAB: SHA-256 `2f245c758a75801c2443bd601a9423881533db49b07547d834e8de4c19be0d3b`.
+- S42 Release APK/AAB credential scans passed, and the Release manifest was verified to exclude `BenchmarkActivity`.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.
