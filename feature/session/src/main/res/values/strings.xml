@@ -6,6 +6,7 @@
     <string name="waiting_for_speech">等待语音…</string>
     <string name="no_translation">正在翻译…</string>
     <string name="no_explanation">解释会在需要时显示</string>
+    <string name="explain_sentence">解释这句</string>
     <string name="phone_microphone">手机麦克风</string>
     <string name="headset_microphone">耳机麦克风</string>
     <string name="le_audio_microphone">LE Audio</string>

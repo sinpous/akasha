@@ -34,6 +34,8 @@ Verified:
 - The cloud translation failure chain now isolates provider exceptions and timeouts before trying the system on-device fallback; a failed sentence cannot cancel subsequent translation work.
 - The app translation instrumentation test and all three settings instrumentation tests passed after switching the app module to `AndroidJUnitRunner`.
 - Fresh installs of the final S30 Debug and minified test-signed Release APKs both completed cold starts with `MainActivity` resumed. Five seconds later both PIDs were alive and both crash buffers were empty; the Release package was not debuggable.
+- Final Chinese utterances now expose a manual explanation action when the T3 cloud route is available. Requests use the existing non-blocking explanation queue, suppress duplicate taps while pending, and no longer leave non-triggering automatic requests stuck in `Pending`.
+- The manual explanation Compose action passed on the API 35 emulator, and final S31 Debug and minified test-signed Release APKs both completed fresh cold starts with live PIDs, resumed activities, and empty crash buffers after five seconds.
 
 Build evidence:
 
@@ -45,6 +47,10 @@ Build evidence:
 - Final `./gradlew build checkModuleBoundaries --max-workers=2`: 2104 tasks, successful in 2m43s after the S30 review fixes.
 - S30 Debug APK: v2 signed, SHA-256 `09d401fec4e0588a0c4702ee2f3f1819edfd6c086696031036d0c90233f49473`.
 - S30 test-signed Release APK: v3 signed, SHA-256 `2052d3372d7d04c539341ab1c68e1938026d3b090c4d813d25daa169fc7a58c2`.
+- `./gradlew :feature:session:connectedDebugAndroidTest --max-workers=2`: 1 S31 test, successful.
+- Final S31 `./gradlew build checkModuleBoundaries --max-workers=2`: 2104 tasks, successful in 2m32s.
+- S31 Debug APK: v2 signed, SHA-256 `750a7c03bc06e202b2ad829effc36c14ac0beb4f41effb4bd360b89f84669c4d`.
+- S31 test-signed Release APK: v3 signed, SHA-256 `e58d5dc695b71aec3accb189d5c4027e1390004e500ee7820b2244d0085c3414`.
 - `scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release-test-signed.apk`: passed.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

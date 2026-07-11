@@ -111,6 +111,28 @@ class SessionOrchestrator(
         scope.cancel()
     }
 
+    /** Submits a user-requested explanation without blocking the ASR or translation timelines. */
+    fun requestExplanation(utteranceId: String): Boolean {
+        val current = mutableState.value
+        val item = current.utterances.firstOrNull { it.utterance.id == utteranceId } ?: return false
+        val route = current.route?.explanation ?: return false
+        if (route == MachineRoute.Disabled ||
+            item.asrState != AsrUiState.Final ||
+            item.explainState == ExplainUiState.Pending
+        ) {
+            return false
+        }
+        updateItem(utteranceId) { it.copy(explainState = ExplainUiState.Pending) }
+        val accepted = explanationRouter.submit(
+            route,
+            ExplanationRequest(utteranceId, item.utterance.sourceText, manual = true),
+        )
+        if (!accepted) {
+            updateItem(utteranceId) { it.copy(explainState = ExplainUiState.Unavailable) }
+        }
+        return accepted
+    }
+
     private suspend fun collectAsr() {
         asrEvents.collect { event ->
             when (event) {
@@ -125,11 +147,15 @@ class SessionOrchestrator(
                     )
                     val decision = mutableState.value.route
                     if (decision != null && decision.explanation != MachineRoute.Disabled) {
-                        explanationRouter.submit(
+                        updateItem(key(event.startMs)) { it.copy(explainState = ExplainUiState.Pending) }
+                        val submitted = explanationRouter.submit(
                             decision.explanation,
                             ExplanationRequest(key(event.startMs), event.text),
                         )
-                    } else updateItem(key(event.startMs)) { it.copy(explainState = ExplainUiState.Disabled) }
+                        if (!submitted) {
+                            updateItem(key(event.startMs)) { it.copy(explainState = ExplainUiState.Disabled) }
+                        }
+                    }
                 }
                 is AsrEvent.Error -> {
                     val route = mutableState.value.route?.asr
@@ -157,9 +183,7 @@ class SessionOrchestrator(
                     ?: Utterance(id, text, startMs = startMs, endMs = endMs, speakerLabel = speakerLabel),
                 asrState = asrState,
                 mtState = if (asrState == AsrUiState.Final) MtUiState.Pending else previous?.mtState ?: MtUiState.Disabled,
-                explainState = if (asrState == AsrUiState.Final) {
-                    ExplainUiState.Pending
-                } else previous?.explainState ?: ExplainUiState.Disabled,
+                explainState = previous?.explainState ?: ExplainUiState.Disabled,
             )
             val updated = current.utterances.toMutableList()
             if (existing >= 0) updated[existing] = item else updated += item

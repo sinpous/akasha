@@ -16,10 +16,15 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ApplicationProvider
 import dev.akasha.core.model.Utterance
 import dev.akasha.engine.pipeline.AsrUiState
+import dev.akasha.engine.pipeline.AsrRoute
 import dev.akasha.engine.pipeline.ExplainUiState
+import dev.akasha.engine.pipeline.MachineRoute
 import dev.akasha.engine.pipeline.MtUiState
+import dev.akasha.engine.pipeline.RouteDecision
+import dev.akasha.engine.pipeline.RouteReason
 import dev.akasha.engine.pipeline.SessionUiState
 import dev.akasha.engine.pipeline.SessionUtterance
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -53,6 +58,7 @@ class SessionScreenTest {
                     onMicrophoneMode = {},
                     onOutputMode = {},
                     onPaused = {},
+                    onExplain = {},
                     onClarify = { _, _ -> },
                     onSettings = {},
                     onDiagnostics = {},
@@ -85,6 +91,7 @@ class SessionScreenTest {
                     onMicrophoneMode = {},
                     onOutputMode = {},
                     onPaused = {},
+                    onExplain = {},
                     onClarify = { _, _ -> },
                     onSettings = {},
                     onDiagnostics = {},
@@ -97,6 +104,49 @@ class SessionScreenTest {
         compose.onNodeWithContentDescription(context.getString(R.string.enable_overlay)).performClick()
 
         assertTrue(requested)
+    }
+
+    @Test
+    fun `manual explain action forwards the final utterance id`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var requested: String? = null
+        val state = SessionUiState(
+            utterances = listOf(
+                SessionUtterance(
+                    utterance = Utterance("utterance-7", "请解释这个指标", startMs = 7, endMs = 8),
+                    asrState = AsrUiState.Final,
+                    mtState = MtUiState.Pending,
+                    explainState = ExplainUiState.Disabled,
+                ),
+            ),
+            route = RouteDecision(
+                AsrRoute.Cloud,
+                MachineRoute.Cloud,
+                MachineRoute.Cloud,
+                RouteReason.Normal,
+            ),
+        )
+        compose.setContent {
+            MaterialTheme {
+                SessionScreen(
+                    state,
+                    MicrophoneMode.Phone,
+                    SessionOutputMode.SubtitleOnly,
+                    paused = false,
+                    onMicrophoneMode = {},
+                    onOutputMode = {},
+                    onPaused = {},
+                    onExplain = { requested = it },
+                    onClarify = { _, _ -> },
+                    onSettings = {},
+                    onDiagnostics = {},
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.explain_sentence)).performClick()
+
+        assertEquals("utterance-7", requested)
     }
 
     @Test
@@ -132,6 +182,7 @@ class SessionScreenTest {
                     onMicrophoneMode = {},
                     onOutputMode = {},
                     onPaused = {},
+                    onExplain = {},
                     onClarify = { id, text -> requested = id to text },
                     onSettings = {},
                     onDiagnostics = {},
@@ -157,6 +208,7 @@ class SessionScreenTest {
                         onMicrophoneMode = {},
                         onOutputMode = {},
                         onPaused = {},
+                        onExplain = {},
                         onClarify = { _, _ -> },
                         onSettings = {},
                         onDiagnostics = {},

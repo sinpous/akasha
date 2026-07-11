@@ -6,6 +6,7 @@
     <string name="waiting_for_speech">Waiting for speech…</string>
     <string name="no_translation">Translating…</string>
     <string name="no_explanation">Context appears when needed</string>
+    <string name="explain_sentence">Explain this sentence</string>
     <string name="phone_microphone">Phone mic</string>
     <string name="headset_microphone">Headset mic</string>
     <string name="le_audio_microphone">LE Audio</string>

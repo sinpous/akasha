@@ -422,6 +422,11 @@ class MainActivity : ComponentActivity() {
                                 if (paused) AudioCaptureService.pause(this@MainActivity)
                                 else AudioCaptureService.resume(this@MainActivity)
                             },
+                            onExplain = { utteranceId ->
+                                if (sessionRuntime.requestExplanation(utteranceId)) {
+                                    diagnosticsReporter.record("manual_explanation_requested")
+                                }
+                            },
                             onClarify = { _, question ->
                                 if (playbackController.speak(question, DEFAULT_ENGLISH_VOICE, force = true)) {
                                     diagnosticsReporter.record("clarify_tts_requested")

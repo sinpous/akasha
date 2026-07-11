@@ -7,6 +7,7 @@ import dev.akasha.core.model.AudioChunk
 import dev.akasha.core.model.AsrError
 import dev.akasha.core.model.ProviderError
 import dev.akasha.core.model.RoutingPolicy
+import dev.akasha.engine.explanation.Explanation
 import dev.akasha.engine.explanation.ExplanationEvent
 import dev.akasha.engine.explanation.ExplanationRequest
 import dev.akasha.engine.translation.TranslationEvent
@@ -27,6 +28,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -123,12 +125,45 @@ class SessionOrchestratorTest {
         orchestrator.close()
     }
 
+    @Test
+    fun `manual explanation submits once and updates the matching sentence`() = runTest {
+        val audio = MutableSharedFlow<AudioChunk>(extraBufferCapacity = 8)
+        val explanations = RecordingExplanationRouter()
+        val orchestrator = orchestrator(
+            audio,
+            MutableStateFlow(NetworkQuality.Good),
+            InMemorySnapshots(),
+            EchoAsrProvider("cloud", true, "cloud"),
+            EchoAsrProvider("local", false, "local"),
+            explanations,
+        )
+        runCurrent()
+        audio.emit(chunk(100))
+        runCurrent()
+        val utteranceId = "utterance-100"
+
+        assertEquals(ExplainUiState.Disabled, orchestrator.state.value.utterances.single().explainState)
+        assertTrue(orchestrator.requestExplanation(utteranceId))
+        assertFalse(orchestrator.requestExplanation(utteranceId))
+        assertEquals(listOf(false, true), explanations.requests.map(ExplanationRequest::manual))
+        assertEquals(ExplainUiState.Pending, orchestrator.state.value.utterances.single().explainState)
+
+        explanations.complete(utteranceId, "手动解释结果")
+        runCurrent()
+
+        val item = orchestrator.state.value.utterances.single()
+        assertEquals(ExplainUiState.Final, item.explainState)
+        assertEquals("手动解释结果", item.utterance.explanation)
+        orchestrator.close()
+    }
+
     private fun TestScope.orchestrator(
         audio: Flow<AudioChunk>,
         network: MutableStateFlow<NetworkQuality>,
         snapshots: SessionSnapshotStore,
         cloud: AsrProvider,
         local: AsrProvider,
+        explanationRouter: ExplanationRouter = NoOpExplanationRouter,
     ) = SessionOrchestrator(
         audio = audio,
         policy = MutableStateFlow(POLICY),
@@ -154,10 +189,7 @@ class SessionOrchestratorTest {
                 )
             }
         },
-        explanationRouter = object : ExplanationRouter {
-            override val events: Flow<ExplanationEvent> = emptyFlow()
-            override fun submit(route: MachineRoute, request: ExplanationRequest) = false
-        },
+        explanationRouter = explanationRouter,
         snapshots = snapshots,
         dispatcher = StandardTestDispatcher(testScheduler),
         snapshotIntervalMs = 5_000,
@@ -200,6 +232,26 @@ class SessionOrchestratorTest {
         var saves = 0
         override suspend fun save(snapshot: SessionSnapshot) { value = snapshot; saves++ }
         override suspend fun latest() = value
+    }
+
+    private class RecordingExplanationRouter : ExplanationRouter {
+        private val mutableEvents = MutableSharedFlow<ExplanationEvent>(extraBufferCapacity = 1)
+        override val events: Flow<ExplanationEvent> = mutableEvents
+        val requests = mutableListOf<ExplanationRequest>()
+
+        override fun submit(route: MachineRoute, request: ExplanationRequest): Boolean {
+            requests += request
+            return request.manual
+        }
+
+        fun complete(utteranceId: String, summary: String) {
+            check(mutableEvents.tryEmit(ExplanationEvent.Completed(utteranceId, Explanation(summary))))
+        }
+    }
+
+    private object NoOpExplanationRouter : ExplanationRouter {
+        override val events: Flow<ExplanationEvent> = emptyFlow()
+        override fun submit(route: MachineRoute, request: ExplanationRequest) = false
     }
 
     private fun chunk(timestamp: Long) = AudioChunk(ByteArray(640), timestamp)

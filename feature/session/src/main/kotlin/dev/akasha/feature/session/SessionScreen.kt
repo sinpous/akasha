@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HeadsetMic
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.Troubleshoot
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.akasha.engine.pipeline.AsrUiState
 import dev.akasha.engine.pipeline.ExplainUiState
+import dev.akasha.engine.pipeline.MachineRoute
 import dev.akasha.engine.pipeline.MtUiState
 import dev.akasha.engine.pipeline.SessionUiState
 import dev.akasha.engine.pipeline.SessionUtterance
@@ -83,6 +86,7 @@ fun SessionScreen(
     onMicrophoneMode: (MicrophoneMode) -> Unit,
     onOutputMode: (SessionOutputMode) -> Unit,
     onPaused: (Boolean) -> Unit,
+    onExplain: (String) -> Unit,
     onClarify: (String, String) -> Unit,
     onSettings: () -> Unit,
     onDiagnostics: () -> Unit,
@@ -141,6 +145,8 @@ fun SessionScreen(
                         title = stringResource(R.string.source_subtitles),
                         items = state.utterances,
                         source = true,
+                        manualExplanationAvailable = state.route?.explanation == MachineRoute.Cloud,
+                        onExplain = onExplain,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                     VerticalDivider(Modifier.fillMaxHeight())
@@ -157,12 +163,14 @@ fun SessionScreen(
                 Column(Modifier.fillMaxSize()) {
                     SubtitlePane(
                         stringResource(R.string.source_subtitles), state.utterances, source = true,
-                        Modifier.weight(0.8f),
+                        manualExplanationAvailable = state.route?.explanation == MachineRoute.Cloud,
+                        onExplain = onExplain,
+                        modifier = Modifier.weight(0.8f),
                     )
                     HorizontalDivider()
                     SubtitlePane(
                         stringResource(R.string.translation_subtitles), state.utterances, source = false,
-                        Modifier.weight(1f),
+                        modifier = Modifier.weight(1f),
                     )
                     HorizontalDivider()
                     ExplanationPane(state.utterances, onClarify, Modifier.weight(0.9f))
@@ -194,6 +202,8 @@ private fun SubtitlePane(
     title: String,
     items: List<SessionUtterance>,
     source: Boolean,
+    manualExplanationAvailable: Boolean = false,
+    onExplain: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -220,14 +230,36 @@ private fun SubtitlePane(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    Text(
-                        text = text,
-                        style = if (source) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                        color = subtitleColor(item, source),
-                        fontStyle = if (!source && item.mtState == MtUiState.Draft) FontStyle.Italic else FontStyle.Normal,
-                        fontWeight = if (source && item.asrState == AsrUiState.Final) FontWeight.Medium else FontWeight.Normal,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = text,
+                            style = if (source) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                            color = subtitleColor(item, source),
+                            fontStyle = if (!source && item.mtState == MtUiState.Draft) FontStyle.Italic else FontStyle.Normal,
+                            fontWeight = if (source && item.asrState == AsrUiState.Final) FontWeight.Medium else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (source) {
+                            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                when {
+                                    item.explainState == ExplainUiState.Pending -> CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    manualExplanationAvailable &&
+                                        item.asrState == AsrUiState.Final &&
+                                        item.explainState != ExplainUiState.Final -> IconButton(
+                                            onClick = { onExplain(item.utterance.id) },
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Lightbulb,
+                                                contentDescription = stringResource(R.string.explain_sentence),
+                                            )
+                                        }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

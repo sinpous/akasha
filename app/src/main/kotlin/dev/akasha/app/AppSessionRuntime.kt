@@ -76,6 +76,10 @@ class AppSessionRuntime(
         }
     }
 
+    /** Queues a manual explanation for an existing final utterance. */
+    fun requestExplanation(utteranceId: String): Boolean =
+        orchestrator?.requestExplanation(utteranceId) == true
+
     override fun close() {
         graphJob?.cancel()
         closeGraph()
