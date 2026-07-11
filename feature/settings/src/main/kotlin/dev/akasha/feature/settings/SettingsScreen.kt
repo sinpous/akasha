@@ -94,6 +94,8 @@ fun SettingsScreen(
     repository: SettingsRepository,
     probe: ProviderProbe,
     modifier: Modifier = Modifier,
+    onDeleteSessions: suspend () -> Unit = {},
+    onExportSessions: () -> Unit = {},
 ) {
     val profiles by repository.observeProfiles().collectAsState(initial = emptyList())
     val routingPolicy by repository.observeRoutingPolicy().collectAsState(initial = null)
@@ -117,6 +119,8 @@ fun SettingsScreen(
                     page = SettingsPage.EDIT
                 },
                 onRouting = { page = SettingsPage.ROUTING },
+                onDeleteSessions = onDeleteSessions,
+                onExportSessions = onExportSessions,
                 onDeleted = { profile ->
                     repository.delete(profile.uuid).onSuccess { statuses.remove(profile.uuid) }
                 },
@@ -155,6 +159,8 @@ private fun ProviderListPage(
     onAdd: () -> Unit,
     onEdit: (ProviderProfile) -> Unit,
     onRouting: () -> Unit,
+    onDeleteSessions: suspend () -> Unit,
+    onExportSessions: () -> Unit,
     onDeleted: suspend (ProviderProfile) -> Result<Unit>,
 ) {
     val scope = rememberCoroutineScope()
@@ -165,6 +171,8 @@ private fun ProviderListPage(
             TopAppBar(
                 title = { Text(stringResource(R.string.providers_title)) },
                 actions = {
+                    TextButton(onClick = onExportSessions) { Text("导出 JSON") }
+                    TextButton(onClick = { scope.launch { onDeleteSessions() } }) { Text("清除会话") }
                     IconButton(onClick = onRouting) {
                         Icon(Icons.Default.Route, contentDescription = stringResource(R.string.routing_title))
                     }

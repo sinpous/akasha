@@ -11,6 +11,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import dev.akasha.core.common.TextRedactor
 
 /** Persisted explanation memory without original utterance text. */
 data class ExplanationSummary(
@@ -61,7 +62,10 @@ internal abstract class AkashaDatabase : RoomDatabase() {
 }
 
 /** Room implementation retaining only compact explanation summaries. */
-class RoomExplanationSummaryStore private constructor(private val dao: ExplanationSummaryDao) : ExplanationSummaryStore {
+class RoomExplanationSummaryStore private constructor(
+    private val dao: ExplanationSummaryDao,
+    private val redactor: TextRedactor = TextRedactor(),
+) : ExplanationSummaryStore {
     override suspend fun recent(limit: Int): List<ExplanationSummary> {
         require(limit > 0)
         return dao.recent(limit.coerceAtMost(MAX_SUMMARIES)).asReversed().map { entity ->
@@ -70,7 +74,7 @@ class RoomExplanationSummaryStore private constructor(private val dao: Explanati
     }
 
     override suspend fun remember(summary: ExplanationSummary) {
-        dao.insert(ExplanationSummaryEntity(summary.utteranceId, summary.summary, summary.createdAtMs))
+        dao.insert(ExplanationSummaryEntity(summary.utteranceId, redactor.redact(summary.summary), summary.createdAtMs))
         dao.trimToLatest(MAX_SUMMARIES)
     }
 

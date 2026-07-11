@@ -14,6 +14,7 @@ data class OpenAiConfig(
     val ttsVoice: String? = null,
     val realtimeWsUrl: String? = null,
     val extraHeaders: Map<String, String> = emptyMap(),
+    val certificatePins: Set<String> = emptySet(),
     val timeoutMs: Long = 30_000,
 ) {
     init {
@@ -24,6 +25,7 @@ data class OpenAiConfig(
         require(extraHeaders.keys.none { it.equals("Authorization", ignoreCase = true) }) {
             "Authorization must be configured through apiKey"
         }
+        require(certificatePins.all { it.startsWith("sha256/") }) { "Certificate pins must use sha256/" }
     }
 
     /** Resolves an API-relative path without duplicating `/v1`. */

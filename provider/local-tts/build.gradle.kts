@@ -3,6 +3,7 @@ plugins { id("akasha.android.library") }
 dependencies {
     api(project(":provider:api"))
     implementation(project(":core:model"))
+    implementation(project(":core:common"))
     implementation(libs.commons.compress)
     implementation(libs.coroutines.core)
     implementation(libs.okhttp)

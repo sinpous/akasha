@@ -6,6 +6,7 @@ plugins {
 dependencies {
     api(project(":provider:api"))
     implementation(project(":core:model"))
+    implementation(project(":core:common"))
     implementation(libs.coroutines.core)
     implementation(libs.okhttp)
     implementation(libs.serialization.json)

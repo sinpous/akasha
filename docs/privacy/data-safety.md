@@ -1,0 +1,20 @@
+# Akasha data safety
+
+## Data boundaries
+
+- Original microphone PCM is never persisted. It exists only in a bounded in-memory ring buffer and is discarded after at most 30 seconds.
+- Session timestamps and redacted text may be stored locally in the app database. Users can delete this data from settings.
+- Before text is uploaded or persisted, Akasha redacts email addresses, mainland China phone numbers, identity numbers, bank-card-like numbers, and order identifiers. Likely Chinese-name redaction is optional because heuristic matches can remove ordinary words.
+- In online modes, redacted text and/or current speech audio is sent directly to providers configured by the user. Akasha does not control provider retention, training, access, or deletion policies.
+- API keys are stored with Android encrypted preferences and are never included in exports.
+
+## Network controls
+
+- `offlineOnly` is enforced by a transport interceptor shared by every OkHttp client. When enabled, requests fail before socket I/O.
+- HTTPS is required for public endpoints. Certificate pins are supported for user-controlled/self-hosted endpoints and are not imposed on third-party services whose certificates rotate outside the user's control.
+
+## Logging and release checks
+
+- Structured fields named `apiKey`, `Authorization`, or `text` are removed by `SafeLogTree`.
+- Debug and verbose Android/Timber calls are removed from minified release builds.
+- `scripts/scan_release_secrets.sh` inspects the release APK for common key and authorization-token patterns. Release artifacts must pass this check before distribution.

@@ -1,6 +1,7 @@
 package dev.akasha.provider.openai
 
 import dev.akasha.core.model.ChatRole
+import dev.akasha.core.common.TextRedactor
 import dev.akasha.core.model.ProviderError
 import dev.akasha.provider.api.LlmDelta
 import dev.akasha.provider.api.LlmProvider
@@ -32,6 +33,7 @@ class OpenAiLlmProvider(
     private val config: OpenAiConfig,
     private val http: OpenAiHttpClient = OpenAiHttpClient(config),
     private val quirks: ProviderQuirksCache = ProviderQuirksCache(),
+    private val redactor: TextRedactor = TextRedactor(),
 ) : LlmProvider {
     private val closed = AtomicBoolean(false)
     private val json = Json { ignoreUnknownKeys = true }
@@ -128,7 +130,7 @@ class OpenAiLlmProvider(
                 request.messages.forEach { message ->
                     add(buildJsonObject {
                         put("role", JsonPrimitive(message.role.wireName()))
-                        put("content", JsonPrimitive(message.content))
+                        put("content", JsonPrimitive(redactor.redact(message.content)))
                     })
                 }
             })

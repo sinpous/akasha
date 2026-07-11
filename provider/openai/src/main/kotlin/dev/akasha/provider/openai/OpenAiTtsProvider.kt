@@ -1,6 +1,7 @@
 package dev.akasha.provider.openai
 
 import dev.akasha.core.model.PcmChunk
+import dev.akasha.core.common.TextRedactor
 import dev.akasha.core.model.ProviderError
 import dev.akasha.core.model.VoiceSpec
 import dev.akasha.provider.api.TtsCapability
@@ -28,13 +29,14 @@ class OpenAiTtsProvider(
     private val quirks: ProviderQuirksCache = ProviderQuirksCache(),
     private val mp3Decoder: Mp3Decoder = AndroidMp3Decoder(),
     private val sampleRate: Int = 24_000,
+    private val redactor: TextRedactor = TextRedactor(),
 ) : TtsProvider {
     override val capability = TtsCapability(streaming = true, offline = false, sampleRate = sampleRate)
     private val closed = AtomicBoolean(false)
 
     override fun synthesize(text: String, voice: VoiceSpec): Flow<PcmChunk> = channelFlow {
         check(!closed.get()) { "Provider is closed" }
-        val sentences = splitSentences(text)
+        val sentences = splitSentences(redactor.redact(text))
         if (sentences.isEmpty()) return@channelFlow
         var current: Deferred<SpeechResponse> = async { requestSpeech(sentences.first(), voice) }
         var nextIndex = 1

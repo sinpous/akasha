@@ -36,6 +36,13 @@ class SessionSnapshotStoreTest {
         assertEquals(listOf("new", "newer"), latest.utterances.map(SnapshotUtterance::utteranceId))
     }
 
+    @Test
+    fun `redacts source text before persistence`() = runTest {
+        store.save(SessionSnapshot(1, listOf(row("person@example.com", 0))))
+
+        assertEquals("[EMAIL]", store.latest()?.utterances?.single()?.sourceText)
+    }
+
     private fun row(id: String, start: Long) = SnapshotUtterance(
         id, id, null, null, start, start + 5, "Final", "Pending", "Disabled",
     )

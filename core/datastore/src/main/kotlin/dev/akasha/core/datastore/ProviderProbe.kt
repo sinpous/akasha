@@ -2,6 +2,7 @@ package dev.akasha.core.datastore
 
 import dev.akasha.core.model.ProviderKind
 import dev.akasha.core.model.ProviderProfile
+import dev.akasha.core.common.NetworkGuard
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -29,9 +30,10 @@ import okhttp3.Response
 
 /** Performs the minimal endpoint-specific checks needed by the settings screen. */
 class ProviderProbe(
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val apiKeyStore: ApiKeyStore,
 ) {
+    private val client = client.newBuilder().addInterceptor(NetworkGuard.Global).build()
     /** Probes [profile] and returns a structured result without exposing response bodies. */
     suspend fun probe(profile: ProviderProfile): ProbeResult = probe(profile, null)
 

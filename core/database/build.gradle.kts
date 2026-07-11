@@ -11,9 +11,11 @@ android {
 
 dependencies {
     api(project(":core:model"))
+    implementation(project(":core:common"))
     implementation(libs.coroutines.core)
     implementation(libs.room.ktx)
     implementation(libs.room.runtime)
+    implementation(libs.serialization.json)
     kapt(libs.room.compiler)
 
     testImplementation(libs.androidx.test.core)

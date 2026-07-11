@@ -23,6 +23,7 @@ dependencies {
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
+    releaseImplementation(libs.compose.ui.test.manifest)
 }
 
 tasks.withType<Test>().configureEach {

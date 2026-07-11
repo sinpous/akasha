@@ -27,6 +27,7 @@ protobuf {
 
 dependencies {
     api(project(":core:model"))
+    implementation(project(":core:common"))
     implementation(libs.coroutines.core)
     implementation(libs.datastore)
     implementation(libs.okhttp)

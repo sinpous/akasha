@@ -7,15 +7,17 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
+import dev.akasha.core.common.NetworkGuard
 import okhttp3.Request
 import okhttp3.Response
 
 /** Lightweight HEAD probe measured on Android's monotonic clock. */
 class OkHttpRttProbe(
     private val url: String,
-    private val client: OkHttpClient = OkHttpClient(),
+    client: OkHttpClient = OkHttpClient(),
     private val elapsedNanos: () -> Long = SystemClock::elapsedRealtimeNanos,
 ) : RttProbe {
+    private val client = client.newBuilder().addInterceptor(NetworkGuard.Global).build()
     override suspend fun sampleMs(): Long? {
         val started = elapsedNanos()
         val request = Request.Builder().url(url).head().build()

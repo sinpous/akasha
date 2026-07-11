@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
+import okhttp3.CertificatePinner
 import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -25,9 +26,15 @@ class OpenAiHttpClient(
     baseClient: OkHttpClient = OkHttpClient(),
     private val retryPolicy: RetryPolicy = RetryPolicy(),
     private val pause: suspend (Long) -> Unit = { delay(it) },
-    networkGuard: NetworkGuard = NetworkGuard.Allow,
+    networkGuard: NetworkGuard = NetworkGuard.Global,
 ) {
-    private val client = baseClient.newBuilder()
+    private val client = baseClient.newBuilder().apply {
+        if (config.certificatePins.isNotEmpty()) {
+            certificatePinner(CertificatePinner.Builder().apply {
+                config.certificatePins.forEach { add(config.endpoint("").host, it) }
+            }.build())
+        }
+    }
         .addInterceptor(networkGuard)
         .callTimeout(config.timeoutMs, TimeUnit.MILLISECONDS)
         .build()

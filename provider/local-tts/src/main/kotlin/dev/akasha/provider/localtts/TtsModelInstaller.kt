@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import dev.akasha.core.common.NetworkGuard
 import okhttp3.Request
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
@@ -51,9 +52,10 @@ fun interface TtsModelInstaller {
 /** Resumable, SHA-256 verified installer for the on-demand VITS model. */
 class HttpTtsModelInstaller(
     filesDir: File,
-    private val client: OkHttpClient = OkHttpClient(),
+    client: OkHttpClient = OkHttpClient(),
     private val canDownload: () -> Boolean = { true },
 ) : TtsModelInstaller {
+    private val client = client.newBuilder().addInterceptor(NetworkGuard.Global).build()
     private val modelsDir = File(filesDir, "models").apply(File::mkdirs)
     private val mutex = Mutex()
 

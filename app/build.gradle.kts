@@ -20,6 +20,15 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
     }
 
     compileOptions {
@@ -37,6 +46,8 @@ kotlin {
 dependencies {
     implementation(project(":audio:capture"))
     implementation(project(":core:datastore"))
+    implementation(project(":core:common"))
+    implementation(project(":core:database"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:session"))
     implementation(platform(libs.compose.bom))

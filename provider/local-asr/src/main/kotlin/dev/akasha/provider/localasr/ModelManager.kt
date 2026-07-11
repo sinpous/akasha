@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
+import dev.akasha.core.common.NetworkGuard
 import okhttp3.Request
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
@@ -37,9 +38,10 @@ fun interface ModelDownloadPolicy {
 /** Resumable and integrity-checked sherpa model installer. */
 class ModelManager(
     filesDir: File,
-    private val client: OkHttpClient = OkHttpClient(),
+    client: OkHttpClient = OkHttpClient(),
     private val downloadPolicy: ModelDownloadPolicy = ModelDownloadPolicy { true },
 ) : ModelInstaller {
+    private val client = client.newBuilder().addInterceptor(NetworkGuard.Global).build()
     private val modelsDir = File(filesDir, "models").apply { mkdirs() }
     private val installMutex = Mutex()
 

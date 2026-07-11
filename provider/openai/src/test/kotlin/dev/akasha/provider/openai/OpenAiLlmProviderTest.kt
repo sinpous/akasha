@@ -80,6 +80,18 @@ class OpenAiLlmProviderTest {
         assertEquals(listOf("m2", "m1"), provider().listModels().getOrThrow())
     }
 
+    @Test
+    fun `redacts sensitive text before upload`() = runTest {
+        server.enqueue(MockResponse().setBody("{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}"))
+        val sensitive = request().copy(messages = listOf(ChatMessage(ChatRole.USER, "mail me at person@example.com")))
+
+        provider().complete(sensitive).getOrThrow()
+
+        val body = server.takeRequest().body.readUtf8()
+        assertEquals(false, body.contains("person@example.com"))
+        assertEquals(true, body.contains("[EMAIL]"))
+    }
+
     private fun provider(target: MockWebServer = server): OpenAiLlmProvider {
         val config = OpenAiConfig("llm", target.url("/v1/").toString(), "key", chatModel = "model")
         return OpenAiLlmProvider("llm", config)
