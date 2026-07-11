@@ -7,6 +7,14 @@
 - Before text is uploaded or persisted, Akasha redacts email addresses, mainland China phone numbers, identity numbers, bank-card-like numbers, and order identifiers. Likely Chinese-name redaction is optional because heuristic matches can remove ordinary words.
 - In online modes, redacted text and/or current speech audio is sent directly to providers configured by the user. Akasha does not control provider retention, training, access, or deletion policies.
 - API keys are stored with Android encrypted preferences and are never included in exports.
+- User terminology is stored under `noBackupFilesDir`, capped at 5,000 entries, and never enters anonymous telemetry. The runtime injects at most 30 context-relevant terms into ASR and translation requests.
+
+## Optional organization glossary sync
+
+- Builds without both a pinned HTTPS organization endpoint and certificate pin cannot construct a sync request. Sync is manual only; there is no background timer.
+- Before the first exchange, the user must enter a separate Bearer token. It is stored in the Android Keystore-backed encrypted key store and excluded from backup and exports.
+- A manual exchange sends the current local source/target terms and timestamps to the configured organization endpoint, then merges returned terms using newest-update-wins semantics.
+- Redirects, invalid schemas, oversized responses, and more than 5,000 remote entries are rejected. `offlineOnly` blocks the request before socket I/O.
 
 ## Optional anonymous telemetry
 

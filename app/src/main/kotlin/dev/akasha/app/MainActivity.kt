@@ -55,6 +55,7 @@ import dev.akasha.audio.player.OutputMode
 import dev.akasha.audio.player.TtsPlaybackController
 import dev.akasha.audio.player.TtsPlaybackReporter
 import dev.akasha.feature.settings.SettingsScreen
+import dev.akasha.feature.settings.TerminologyUiEntry
 import dev.akasha.feature.diagnostics.DiagnosticsReporter
 import dev.akasha.feature.diagnostics.DiagnosticsScreen
 import dev.akasha.feature.diagnostics.DiagnosticsSnapshot
@@ -67,6 +68,8 @@ import dev.akasha.feature.session.SubtitleOverlayService
 import dev.akasha.engine.pipeline.SessionUiState
 import dev.akasha.engine.pipeline.MtUiState
 import dev.akasha.engine.pipeline.PipelineFailureReporter
+import dev.akasha.engine.translation.GlossaryEntry
+import dev.akasha.engine.translation.TerminologyRepository
 import dev.akasha.core.model.VoiceSpec
 import dev.akasha.provider.systemtts.SystemTtsProvider
 import okhttp3.OkHttpClient
@@ -74,6 +77,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val apiKeyStore by lazy { EncryptedApiKeyStore.create(applicationContext) }
@@ -85,6 +89,18 @@ class MainActivity : ComponentActivity() {
     private val providerProbe by lazy { ProviderProbe(OkHttpClient(), apiKeyStore, debugCleartextHosts) }
     private val sessionStore by lazy { RoomSessionSnapshotStore.create(applicationContext) }
     private val localTranslator by lazy { AndroidLocalMachineTranslator(applicationContext) }
+    private val terminologyRepository by lazy {
+        TerminologyRepository(File(noBackupFilesDir, "terminology/glossary.json"))
+    }
+    private val terminologyEntries = MutableStateFlow<List<GlossaryEntry>>(emptyList())
+    private val glossarySyncCredentialConfigured = MutableStateFlow(false)
+    private val glossarySyncSource by lazy {
+        PinnedGlossarySyncSource.createOrNull(
+            BuildConfig.GLOSSARY_SYNC_ENDPOINT,
+            BuildConfig.GLOSSARY_SYNC_CERTIFICATE_PIN,
+            credentialProvider = { apiKeyStore.get(GLOSSARY_SYNC_CREDENTIAL_REF) },
+        )
+    }
     private val telemetryController by lazy {
         AnonymousTelemetryController(
             AnonymousTelemetryUploader.createOrNull(
@@ -99,7 +115,10 @@ class MainActivity : ComponentActivity() {
             settingsRepository,
             sessionStore,
             localTranslator,
-            PipelineFailureReporter { telemetryController.record(it.toAnonymousErrorCode()) },
+            failureReporter = PipelineFailureReporter {
+                telemetryController.record(it.toAnonymousErrorCode())
+            },
+            terminologyEntries = terminologyEntries,
         )
     }
     private val systemTts by lazy { SystemTtsProvider(applicationContext) }
@@ -195,6 +214,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         SafeLog.initialize(!BuildConfig.DEBUG)
         ttsRouter.start()
+        lifecycleScope.launch { terminologyEntries.value = terminologyRepository.entries() }
+        glossarySyncCredentialConfigured.value = apiKeyStore.get(GLOSSARY_SYNC_CREDENTIAL_REF) != null
         setContent {
             MaterialTheme {
                 Surface {
@@ -262,6 +283,8 @@ class MainActivity : ComponentActivity() {
                         overlayEnabled = OverlayPermission.canDraw(this@MainActivity)
                     }
                     val routing by settingsRepository.observeRoutingPolicy().collectAsState(initial = null)
+                    val activeTerminology by terminologyEntries.collectAsState()
+                    val syncCredentialConfigured by glossarySyncCredentialConfigured.collectAsState()
                     LaunchedEffect(routing?.offlineOnly) {
                         NetworkAccessPolicy.offlineOnly = routing?.offlineOnly ?: false
                     }
@@ -296,7 +319,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     var showPrivacyNotice by remember {
-                        mutableStateOf(!privacyPrefs.getBoolean("third_party_notice_acknowledged", false))
+                        mutableStateOf(!privacyPrefs.getBoolean(PRIVACY_NOTICE_ACK_V2, false))
                     }
                     LaunchedEffect(showPrivacyNotice) {
                         if (!showPrivacyNotice && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -415,6 +438,16 @@ class MainActivity : ComponentActivity() {
                             },
                             allowedCleartextHosts = debugCleartextHosts,
                             localTranslationModelState = localTranslationModelState,
+                            terminologyEntries = activeTerminology.map { entry ->
+                                TerminologyUiEntry(entry.source, entry.target)
+                            },
+                            terminologySyncAvailable = glossarySyncSource != null,
+                            terminologySyncAllowed = routing?.offlineOnly == false,
+                            terminologySyncCredentialConfigured = syncCredentialConfigured,
+                            onSaveTerminology = ::saveTerminology,
+                            onDeleteTerminology = ::deleteTerminology,
+                            onSyncTerminology = ::syncTerminology,
+                            onSaveTerminologySyncCredential = ::saveTerminologySyncCredential,
                             onManageLocalTranslationModel = {
                                 if (!localTranslator.openModelSettings()) {
                                     Toast.makeText(
@@ -514,7 +547,7 @@ class MainActivity : ComponentActivity() {
                             text = { Text(getString(R.string.privacy_notice_message)) },
                             confirmButton = {
                                 TextButton(onClick = {
-                                    privacyPrefs.edit().putBoolean("third_party_notice_acknowledged", true).apply()
+                                    privacyPrefs.edit().putBoolean(PRIVACY_NOTICE_ACK_V2, true).apply()
                                     showPrivacyNotice = false
                                 }) { Text(getString(R.string.privacy_notice_acknowledge)) }
                             },
@@ -588,6 +621,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun saveTerminology(
+        previousSource: String?,
+        source: String,
+        target: String,
+    ): Result<Unit> = runCatching {
+        terminologyEntries.value = terminologyRepository.upsert(
+            GlossaryEntry(source, target, System.currentTimeMillis()),
+            previousSource,
+        )
+    }
+
+    private suspend fun deleteTerminology(source: String): Result<Unit> = runCatching {
+        terminologyEntries.value = terminologyRepository.remove(source)
+    }
+
+    private suspend fun syncTerminology(): Result<Unit> = runCatching {
+        check(!NetworkAccessPolicy.offlineOnly) { "Glossary sync is disabled in offline-only mode" }
+        val source = checkNotNull(glossarySyncSource) { "Glossary sync is not configured" }
+        terminologyEntries.value = terminologyRepository.sync(source)
+    }
+
+    private suspend fun saveTerminologySyncCredential(credential: String?): Result<Unit> = runCatching {
+        if (credential == null) {
+            apiKeyStore.delete(GLOSSARY_SYNC_CREDENTIAL_REF)
+            glossarySyncCredentialConfigured.value = false
+        } else {
+            apiKeyStore.store(credential, GLOSSARY_SYNC_CREDENTIAL_REF)
+            glossarySyncCredentialConfigured.value = true
+        }
+    }
+
     private fun networkQualityLabel(quality: dev.akasha.engine.pipeline.NetworkQuality): String = when (quality) {
         dev.akasha.engine.pipeline.NetworkQuality.Good -> getString(R.string.network_good)
         dev.akasha.engine.pipeline.NetworkQuality.Weak -> getString(R.string.network_weak)
@@ -596,6 +660,8 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val DEBUG_TEST_API_HOST = "ag.chaoxi.online"
+        const val GLOSSARY_SYNC_CREDENTIAL_REF = "glossary-sync-credential"
+        const val PRIVACY_NOTICE_ACK_V2 = "third_party_notice_acknowledged_v2"
         const val TELEMETRY_INTERVAL_MS = 15 * 60 * 1_000L
         val DEFAULT_ENGLISH_VOICE = VoiceSpec("system-en", "System English", "en-US")
     }

@@ -5,6 +5,7 @@ import java.util.concurrent.ConcurrentHashMap
 /** Capability differences discovered from endpoint behavior, never vendor names. */
 data class ProviderQuirks(
     val supportsPcmTts: Boolean = true,
+    val supportsTtsSampleRate: Boolean = true,
     val modelsEndpointAvailable: Boolean = true,
     val requiresModelInAsr: Boolean = true,
 )

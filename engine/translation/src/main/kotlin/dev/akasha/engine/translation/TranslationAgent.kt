@@ -21,6 +21,7 @@ class TranslationAgent(
     private val backends: List<TranslationBackend>,
     private val prompt: TranslationPrompt,
     private val localFallback: LocalMachineTranslator? = null,
+    private val glossarySelector: GlossarySelector = GlossarySelector.Empty,
     private val elapsedRealtimeMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
     private val maxConcurrent: Int = 2,
     private val maxQueueMs: Long = 3_000,
@@ -78,7 +79,15 @@ class TranslationAgent(
         try {
             send(TranslationEvent.Started(key, source, isDraft))
             val context = historyMutex.withLock { history.toList() }
-            val messages = prompt.messages(source, context, hotWords, userGlossary)
+            val selected = glossarySelector.select(
+                (context.map(TranslationContext::source) + source).joinToString("\n"),
+            )
+            val messages = prompt.messages(
+                source,
+                context,
+                (hotWords + selected.hotWords).distinct().take(ContextGlossarySelector.MAX_INJECTED),
+                mergeGlossary(selected.translations, userGlossary),
+            )
             for (backend in backends) {
                 val translated = failureAsNull {
                     withTimeoutOrNull(requestTimeoutMs) {
@@ -140,6 +149,16 @@ class TranslationAgent(
     }
 
     private fun key(startMs: Long) = "utterance-$startMs"
+
+    private fun mergeGlossary(
+        selected: Map<String, String>,
+        explicit: Map<String, String>,
+    ): Map<String, String> = linkedMapOf<String, String>().apply {
+        selected.forEach { (source, target) -> if (size < ContextGlossarySelector.MAX_INJECTED) put(source, target) }
+        explicit.forEach { (source, target) ->
+            if (containsKey(source) || size < ContextGlossarySelector.MAX_INJECTED) put(source, target)
+        }
+    }
 
     private suspend fun <T> failureAsNull(block: suspend () -> T): T? = try {
         block()

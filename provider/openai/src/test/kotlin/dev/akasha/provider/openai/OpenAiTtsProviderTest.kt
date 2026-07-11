@@ -33,6 +33,7 @@ class OpenAiTtsProviderTest {
         provider().synthesize("六十字以内的文本", voice()).first()
         val elapsedMs = (System.nanoTime() - started) / 1_000_000
         assertTrue(elapsedMs < 1_200, "first chunk took $elapsedMs ms")
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"sample_rate\":24000"))
     }
 
     @Test
@@ -49,6 +50,26 @@ class OpenAiTtsProviderTest {
         assertTrue(server.takeRequest().body.readUtf8().contains("\"response_format\":\"pcm\""))
         assertTrue(server.takeRequest().body.readUtf8().contains("\"response_format\":\"mp3\""))
         assertTrue(server.takeRequest().body.readUtf8().contains("\"response_format\":\"mp3\""))
+    }
+
+    @Test
+    fun `unsupported sample rate field is retried and cached without vendor branching`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400))
+        server.enqueue(MockResponse().setBody(Buffer().write(ByteArray(960))))
+        server.enqueue(MockResponse().setBody(Buffer().write(ByteArray(960))))
+        val provider = provider()
+
+        provider.synthesize("first", voice()).toList()
+        provider.synthesize("second", voice()).toList()
+
+        assertEquals(3, server.requestCount)
+        val first = server.takeRequest().body.readUtf8()
+        val retry = server.takeRequest().body.readUtf8()
+        val cached = server.takeRequest().body.readUtf8()
+        assertTrue(first.contains("\"sample_rate\":24000"))
+        assertTrue(!retry.contains("sample_rate"))
+        assertTrue(!cached.contains("sample_rate"))
+        assertTrue(listOf(first, retry, cached).all { it.contains("\"response_format\":\"pcm\"") })
     }
 
     private fun provider(decoder: Mp3Decoder = Mp3Decoder { error("not expected") }): OpenAiTtsProvider {

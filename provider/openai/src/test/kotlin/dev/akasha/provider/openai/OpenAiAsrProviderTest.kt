@@ -34,6 +34,20 @@ class OpenAiAsrProviderTest {
     }
 
     @Test
+    fun `multipart forwards context hot words as a provider neutral prompt`() = runTest {
+        server.enqueue(MockResponse().setBody("{\"text\":\"GPU\"}"))
+
+        provider().transcribe(
+            flowOf(chunk(100)),
+            AsrOptions(hotWords = listOf("GPU", "Akasha")),
+        ).toList()
+
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("name=\"prompt\""))
+        assertTrue(body.contains("GPU,Akasha"))
+    }
+
+    @Test
     fun `multipart preserves optional cloud speaker id`() = runTest {
         server.enqueue(MockResponse().setBody("{\"text\":\"你好\",\"speaker_id\":\"cloud-7\"}"))
 

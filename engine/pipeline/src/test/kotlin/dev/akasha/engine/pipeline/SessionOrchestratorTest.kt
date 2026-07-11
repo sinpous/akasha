@@ -11,6 +11,7 @@ import dev.akasha.engine.explanation.Explanation
 import dev.akasha.engine.explanation.ExplanationEvent
 import dev.akasha.engine.explanation.ExplanationRequest
 import dev.akasha.engine.translation.TranslationEvent
+import dev.akasha.engine.translation.GlossaryEntry
 import dev.akasha.provider.api.AsrEvent
 import dev.akasha.provider.api.AsrOptions
 import dev.akasha.provider.api.AsrProvider
@@ -244,6 +245,33 @@ class SessionOrchestratorTest {
         }
     }
 
+    @Test
+    fun `final context refreshes asr with no more than thirty relevant hot words`() = runTest {
+        val audio = MutableSharedFlow<AudioChunk>(extraBufferCapacity = 4)
+        val provider = RecordingOptionsAsrProvider()
+        val entries = MutableStateFlow(
+            (1..35).map { index -> GlossaryEntry("term$index", "translation$index", index.toLong()) },
+        )
+        val orchestrator = orchestrator(
+            audio = audio,
+            network = MutableStateFlow(NetworkQuality.Good),
+            snapshots = InMemorySnapshots(),
+            cloud = provider,
+            local = provider,
+            terminologyEntries = entries,
+        )
+        runCurrent()
+
+        provider.nextText = (1..35).joinToString(" ") { "term$it" }
+        audio.emit(chunk(100))
+        runCurrent()
+
+        val refreshed = provider.options.last().hotWords
+        assertEquals(30, refreshed.size)
+        assertTrue("term35" in refreshed)
+        orchestrator.close()
+    }
+
     private fun TestScope.orchestrator(
         audio: Flow<AudioChunk>,
         network: MutableStateFlow<NetworkQuality>,
@@ -254,6 +282,7 @@ class SessionOrchestratorTest {
         translationRouter: TranslationRouter? = null,
         latencyReporter: PipelineLatencyReporter = PipelineLatencyReporter { _, _ -> },
         failureReporter: PipelineFailureReporter = PipelineFailureReporter { },
+        terminologyEntries: MutableStateFlow<List<GlossaryEntry>> = MutableStateFlow(emptyList()),
         elapsedRealtimeNanos: () -> Long = { testScheduler.currentTime * 1_000_000L },
     ) = SessionOrchestrator(
         audio = audio,
@@ -284,6 +313,7 @@ class SessionOrchestratorTest {
         },
         explanationRouter = explanationRouter,
         snapshots = snapshots,
+        terminologyEntries = terminologyEntries,
         latencyReporter = latencyReporter,
         failureReporter = failureReporter,
         elapsedRealtimeNanos = elapsedRealtimeNanos,
@@ -355,6 +385,23 @@ class SessionOrchestratorTest {
         override val id = "controlled"
         override val isOnline = true
         override fun transcribe(audio: Flow<AudioChunk>, options: AsrOptions) = events
+        override suspend fun warmUp() = Result.success(Unit)
+        override fun close() = Unit
+    }
+
+    private class RecordingOptionsAsrProvider : AsrProvider {
+        override val id = "recording-options"
+        override val isOnline = true
+        val options = mutableListOf<AsrOptions>()
+        var nextText = ""
+
+        override fun transcribe(audio: Flow<AudioChunk>, options: AsrOptions): Flow<AsrEvent> = flow {
+            this@RecordingOptionsAsrProvider.options += options
+            audio.collect { chunk ->
+                emit(AsrEvent.Final(nextText, chunk.timestampMs, chunk.timestampMs + 20, null))
+            }
+        }
+
         override suspend fun warmUp() = Result.success(Unit)
         override fun close() = Unit
     }

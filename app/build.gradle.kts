@@ -5,11 +5,32 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 fun String.asBuildConfigString(): String {
     check(none(Char::isISOControl)) { "BuildConfig values cannot contain control characters." }
     return "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
+}
+
+fun validateOptionalPinnedEndpoint(label: String, endpointValue: String?, pinValue: String?) {
+    val values = listOf(endpointValue, pinValue)
+    val configured = values.all { !it.isNullOrBlank() }
+    check(values.none { !it.isNullOrBlank() } || configured) {
+        "Configure both Akasha $label values or leave both of them unset."
+    }
+    if (!configured) return
+    val endpoint = URI(requireNotNull(endpointValue))
+    check(
+        endpoint.scheme.equals("https", ignoreCase = true) &&
+            !endpoint.host.isNullOrBlank() &&
+            endpoint.rawUserInfo == null
+    ) {
+        "Akasha $label requires an absolute HTTPS endpoint without user credentials."
+    }
+    check(requireNotNull(pinValue).matches(Regex("sha256/[A-Za-z0-9+/]{43}="))) {
+        "Akasha $label certificate pin must be a sha256/ Base64 digest."
+    }
 }
 
 val releaseStoreFile = providers.gradleProperty("akashaReleaseStoreFile")
@@ -40,24 +61,14 @@ val telemetryEndpoint = providers.gradleProperty("akashaTelemetryEndpoint")
 val telemetryCertificatePin = providers.gradleProperty("akashaTelemetryCertificatePin")
     .orElse(providers.environmentVariable("AKASHA_TELEMETRY_CERTIFICATE_PIN"))
     .orNull
-val telemetryValues = listOf(telemetryEndpoint, telemetryCertificatePin)
-val hasTelemetryBackend = telemetryValues.all { !it.isNullOrBlank() }
-check(telemetryValues.none { !it.isNullOrBlank() } || hasTelemetryBackend) {
-    "Configure both Akasha telemetry values or leave both of them unset."
-}
-if (hasTelemetryBackend) {
-    val endpoint = URI(requireNotNull(telemetryEndpoint))
-    check(
-        endpoint.scheme.equals("https", ignoreCase = true) &&
-            !endpoint.host.isNullOrBlank() &&
-            endpoint.rawUserInfo == null
-    ) {
-        "Akasha telemetry requires an absolute HTTPS endpoint."
-    }
-    check(requireNotNull(telemetryCertificatePin).matches(Regex("sha256/[A-Za-z0-9+/]{43}="))) {
-        "Akasha telemetry certificate pin must be a sha256/ Base64 digest."
-    }
-}
+val glossarySyncEndpoint = providers.gradleProperty("akashaGlossarySyncEndpoint")
+    .orElse(providers.environmentVariable("AKASHA_GLOSSARY_SYNC_ENDPOINT"))
+    .orNull
+val glossarySyncCertificatePin = providers.gradleProperty("akashaGlossarySyncCertificatePin")
+    .orElse(providers.environmentVariable("AKASHA_GLOSSARY_SYNC_CERTIFICATE_PIN"))
+    .orNull
+validateOptionalPinnedEndpoint("telemetry", telemetryEndpoint, telemetryCertificatePin)
+validateOptionalPinnedEndpoint("glossary sync", glossarySyncEndpoint, glossarySyncCertificatePin)
 
 android {
     namespace = "dev.akasha.app"
@@ -80,6 +91,16 @@ android {
             "String",
             "ANONYMOUS_TELEMETRY_CERTIFICATE_PIN",
             telemetryCertificatePin.orEmpty().asBuildConfigString(),
+        )
+        buildConfigField(
+            "String",
+            "GLOSSARY_SYNC_ENDPOINT",
+            glossarySyncEndpoint.orEmpty().asBuildConfigString(),
+        )
+        buildConfigField(
+            "String",
+            "GLOSSARY_SYNC_CERTIFICATE_PIN",
+            glossarySyncCertificatePin.orEmpty().asBuildConfigString(),
         )
     }
 

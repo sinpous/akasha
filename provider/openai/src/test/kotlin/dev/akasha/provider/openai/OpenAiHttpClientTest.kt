@@ -1,6 +1,9 @@
 package dev.akasha.provider.openai
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.Dispatcher
@@ -8,6 +11,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
+import java.util.concurrent.TimeUnit
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -60,6 +64,18 @@ class OpenAiHttpClientTest {
         assertTrue(response.isSuccessful)
         response.close()
         assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `late okhttp response after cancellation is closed without double resume`() = runBlocking {
+        server.enqueue(MockResponse().setBody("late").setHeadersDelay(200, TimeUnit.MILLISECONDS))
+        val call = OkHttpClient().newCall(request())
+        val job = launch { call.await().close() }
+        server.takeRequest(2, TimeUnit.SECONDS)
+
+        job.cancelAndJoin()
+
+        assertTrue(job.isCancelled)
     }
 
     private fun client(

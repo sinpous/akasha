@@ -2,10 +2,12 @@ package dev.akasha.feature.settings
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.akasha.core.datastore.ApiKeyStore
 import dev.akasha.core.datastore.ProviderProbe
@@ -16,6 +18,7 @@ import dev.akasha.core.model.RoutingPolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -73,6 +76,56 @@ class SettingsScreenTest {
 
         compose.onNodeWithText(context.getString(R.string.local_translation_ready)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.manage_local_translation)).assertIsDisplayed()
+    }
+
+    @Test
+    fun terminologyPageShowsEntriesAndDisablesSyncInPrivacyMode() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        compose.setContent {
+            MaterialTheme {
+                SettingsScreen(
+                    FakeSettingsRepository(),
+                    ProviderProbe(OkHttpClient(), EmptyKeyStore()),
+                    terminologyEntries = listOf(TerminologyUiEntry("Akasha", "阿卡夏")),
+                    terminologySyncAvailable = true,
+                    terminologySyncAllowed = false,
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.terminology_title)).performClick()
+
+        compose.onNodeWithText("Akasha").assertIsDisplayed()
+        compose.onNodeWithText("阿卡夏").assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.terminology_sync_offline)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(context.getString(R.string.sync_terminology)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun terminologyEditorSubmitsTrimmedSourceAndTarget() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        var saved: Triple<String?, String, String>? = null
+        compose.setContent {
+            MaterialTheme {
+                SettingsScreen(
+                    FakeSettingsRepository(),
+                    ProviderProbe(OkHttpClient(), EmptyKeyStore()),
+                    onSaveTerminology = { previous, source, target ->
+                        saved = Triple(previous, source, target)
+                        Result.success(Unit)
+                    },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.terminology_title)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.add_terminology)).performClick()
+        compose.onNodeWithText(context.getString(R.string.terminology_source)).performTextInput("  GPU  ")
+        compose.onNodeWithText(context.getString(R.string.terminology_target)).performTextInput("  图形处理器  ")
+        compose.onNodeWithText(context.getString(R.string.save)).performClick()
+
+        compose.waitForIdle()
+        assertEquals(Triple(null, "GPU", "图形处理器"), saved)
     }
 }
 

@@ -3,7 +3,7 @@
     <string name="headset_microphone_fallback">The headset microphone is unavailable; switched back to the phone microphone</string>
     <string name="tts_unavailable">Speech playback is temporarily unavailable</string>
     <string name="privacy_notice_title">Data processing notice</string>
-    <string name="privacy_notice_message">When online services are used, redacted text is sent to the third-party providers you configure. Akasha does not control how those providers retain or process data. Enable offline-only mode in routing settings for fully local operation. Raw audio is not saved.</string>
+    <string name="privacy_notice_message">When online services are used, redacted text is sent to the third-party providers you configure. Manually syncing an organization glossary sends local terms to the organization endpoint configured in the build. Akasha does not control how those services retain or process data. Enable offline-only mode in routing settings for fully local operation. Raw audio is not saved.</string>
     <string name="privacy_notice_acknowledge">I understand</string>
     <string name="diagnostics_route_phone">Phone microphone</string>
     <string name="diagnostics_route_switching">Switching to headset</string>

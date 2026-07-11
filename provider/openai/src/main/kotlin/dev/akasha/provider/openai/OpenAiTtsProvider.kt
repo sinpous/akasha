@@ -70,25 +70,32 @@ class OpenAiTtsProvider(
     }
 
     private suspend fun requestSpeech(text: String, voice: VoiceSpec): SpeechResponse {
-        val preferPcm = quirks.get(id).supportsPcmTts
-        var response = http.execute { speechRequest(text, voice, if (preferPcm) "pcm" else "mp3") }
-        if (preferPcm && (response.code == 400 || response.code == 415 || response.code == 422)) {
-            response.close()
-            quirks.update(id) { it.copy(supportsPcmTts = false) }
-            response = http.execute { speechRequest(text, voice, "mp3") }
-            if (!response.isSuccessful) {
-                val error = response.toProviderError()
-                response.close()
-                throw error
+        val cached = quirks.get(id)
+        var format = if (cached.supportsPcmTts) "pcm" else "mp3"
+        var includeSampleRate = cached.supportsTtsSampleRate
+        repeat(MAX_CAPABILITY_ATTEMPTS) {
+            val response = http.execute { speechRequest(text, voice, format, includeSampleRate) }
+            if (response.isSuccessful) return SpeechResponse(response, pcm = format == "pcm")
+            val code = response.code
+            when {
+                includeSampleRate && code in SAMPLE_RATE_REJECTION_CODES -> {
+                    response.close()
+                    includeSampleRate = false
+                    quirks.update(id) { current -> current.copy(supportsTtsSampleRate = false) }
+                }
+                format == "pcm" && code in FORMAT_REJECTION_CODES -> {
+                    response.close()
+                    format = "mp3"
+                    quirks.update(id) { current -> current.copy(supportsPcmTts = false) }
+                }
+                else -> {
+                    val error = response.toProviderError()
+                    response.close()
+                    throw error
+                }
             }
-            return SpeechResponse(response, pcm = false)
         }
-        if (!response.isSuccessful) {
-            val error = response.toProviderError()
-            response.close()
-            throw error
-        }
-        return SpeechResponse(response, pcm = preferPcm)
+        error("TTS capability negotiation exceeded $MAX_CAPABILITY_ATTEMPTS attempts")
     }
 
     private suspend fun ProducerScope<PcmChunk>.emitResponse(
@@ -169,13 +176,19 @@ class OpenAiTtsProvider(
 
     private fun ByteArray.evenPcm(): ByteArray = if (size % 2 == 0) this else copyOf(size - 1)
 
-    private fun speechRequest(text: String, voice: VoiceSpec, format: String): Request {
+    private fun speechRequest(
+        text: String,
+        voice: VoiceSpec,
+        format: String,
+        includeSampleRate: Boolean,
+    ): Request {
         val payload = buildJsonObject {
             put("model", JsonPrimitive(config.ttsModel ?: DEFAULT_MODEL))
             put("input", JsonPrimitive(text))
             put("voice", JsonPrimitive(voice.id.ifBlank { config.ttsVoice ?: DEFAULT_VOICE }))
             put("speed", JsonPrimitive(voice.speed))
             put("response_format", JsonPrimitive(format))
+            if (includeSampleRate) put("sample_rate", JsonPrimitive(sampleRate))
         }
         return Request.Builder()
             .url(config.endpoint("audio/speech"))
@@ -205,6 +218,9 @@ class OpenAiTtsProvider(
         const val MAX_SENTENCE_CHARS = 60
         const val CHUNK_MILLIS = 20
         const val PCM16_BYTES = 2
+        const val MAX_CAPABILITY_ATTEMPTS = 3
+        val SAMPLE_RATE_REJECTION_CODES = setOf(400, 422)
+        val FORMAT_REJECTION_CODES = setOf(400, 415, 422)
         val SENTENCE_ENDINGS = setOf('.', '!', '?', ';', '。', '！', '？', '；', '\n')
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }

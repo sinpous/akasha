@@ -60,5 +60,41 @@ class ProviderEditorTest {
         assertTrue(providerTemplates.first { it.id == "ollama" }.baseUrl.startsWith("http://127.0.0.1"))
         assertTrue(providerTemplates.first { it.id == "custom" }.baseUrl.isEmpty())
         assertFalse(providerTemplates.any { it.baseUrl.contains("key", ignoreCase = true) })
+        val siliconFlow = providerTemplates.first { it.id == "siliconflow" }
+        assertEquals(ProviderKind.entries.toSet(), siliconFlow.kinds)
+        assertEquals("Pro/zai-org/GLM-4.7", siliconFlow.chatModel)
+        assertEquals("FunAudioLLM/SenseVoiceSmall", siliconFlow.asrModel)
+        assertEquals("FunAudioLLM/CosyVoice2-0.5B", siliconFlow.ttsModel)
+        assertTrue(siliconFlow.ttsVoice.startsWith("FunAudioLLM/CosyVoice2-0.5B:"))
+    }
+
+    @Test
+    fun `validation requires a model for every selected capability`() {
+        val base = ProviderEditor(
+            displayName = "Provider",
+            baseUrl = "https://example.com/v1",
+            kinds = setOf(ProviderKind.CHAT, ProviderKind.ASR, ProviderKind.TTS),
+        )
+
+        assertEquals(R.string.chat_model_required, validateEditor(base, emptySet()))
+        assertEquals(
+            R.string.asr_model_required,
+            validateEditor(base.copy(chatModel = "chat"), emptySet()),
+        )
+        assertEquals(
+            R.string.tts_model_required,
+            validateEditor(base.copy(chatModel = "chat", asrModel = "asr"), emptySet()),
+        )
+        assertEquals(
+            R.string.tts_voice_required,
+            validateEditor(base.copy(chatModel = "chat", asrModel = "asr", ttsModel = "tts"), emptySet()),
+        )
+        assertEquals(
+            null,
+            validateEditor(
+                base.copy(chatModel = "chat", asrModel = "asr", ttsModel = "tts", ttsVoice = "voice"),
+                emptySet(),
+            ),
+        )
     }
 }

@@ -18,14 +18,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -42,6 +46,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -81,9 +86,15 @@ import dev.akasha.core.model.LocalTranslationModelState
 import dev.akasha.core.model.ProviderKind
 import dev.akasha.core.model.ProviderProfile
 import dev.akasha.core.model.RoutingPolicy
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-private enum class SettingsPage { LIST, EDIT, ROUTING }
+private enum class SettingsPage { LIST, EDIT, ROUTING, TERMINOLOGY }
+
+data class TerminologyUiEntry(val source: String, val target: String)
 
 private sealed interface ConnectionState {
     data object Idle : ConnectionState
@@ -102,6 +113,17 @@ fun SettingsScreen(
     onExportSessions: () -> Unit = {},
     allowedCleartextHosts: Set<String> = emptySet(),
     localTranslationModelState: LocalTranslationModelState = LocalTranslationModelState.Unavailable,
+    terminologyEntries: List<TerminologyUiEntry> = emptyList(),
+    terminologySyncAvailable: Boolean = false,
+    terminologySyncAllowed: Boolean = false,
+    terminologySyncCredentialConfigured: Boolean = false,
+    onSaveTerminology: suspend (previousSource: String?, source: String, target: String) -> Result<Unit> =
+        { _, _, _ -> Result.success(Unit) },
+    onDeleteTerminology: suspend (source: String) -> Result<Unit> = { Result.success(Unit) },
+    onSyncTerminology: suspend () -> Result<Unit> = { Result.success(Unit) },
+    onSaveTerminologySyncCredential: suspend (credential: String?) -> Result<Unit> = {
+        Result.success(Unit)
+    },
     onManageLocalTranslationModel: () -> Unit = {},
 ) {
     val profiles by repository.observeProfiles().collectAsState(initial = emptyList())
@@ -126,6 +148,7 @@ fun SettingsScreen(
                     page = SettingsPage.EDIT
                 },
                 onRouting = { page = SettingsPage.ROUTING },
+                onTerminology = { page = SettingsPage.TERMINOLOGY },
                 onDeleteSessions = onDeleteSessions,
                 onExportSessions = onExportSessions,
                 onDeleted = { profile ->
@@ -156,6 +179,18 @@ fun SettingsScreen(
                     repository.setRoutingPolicy(it).onSuccess { page = SettingsPage.LIST }
                 },
             )
+            SettingsPage.TERMINOLOGY -> TerminologyPage(
+                entries = terminologyEntries,
+                syncAvailable = terminologySyncAvailable,
+                syncAllowed = terminologySyncAllowed,
+                syncCredentialConfigured = terminologySyncCredentialConfigured,
+                snackbar = snackbar,
+                onBack = { page = SettingsPage.LIST },
+                onSave = onSaveTerminology,
+                onDelete = onDeleteTerminology,
+                onSync = onSyncTerminology,
+                onSaveSyncCredential = onSaveTerminologySyncCredential,
+            )
         }
     }
 }
@@ -169,6 +204,7 @@ private fun ProviderListPage(
     onAdd: () -> Unit,
     onEdit: (ProviderProfile) -> Unit,
     onRouting: () -> Unit,
+    onTerminology: () -> Unit,
     onDeleteSessions: suspend () -> Unit,
     onExportSessions: () -> Unit,
     onDeleted: suspend (ProviderProfile) -> Result<Unit>,
@@ -181,6 +217,9 @@ private fun ProviderListPage(
             TopAppBar(
                 title = { Text(stringResource(R.string.providers_title)) },
                 actions = {
+                    IconButton(onClick = onTerminology) {
+                        Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = stringResource(R.string.terminology_title))
+                    }
                     IconButton(onClick = onExportSessions) {
                         Icon(Icons.Default.Download, contentDescription = stringResource(R.string.export_sessions))
                     }
@@ -368,6 +407,11 @@ private fun ProviderEditPage(
                                     state = state.copy(
                                         displayName = if (template.id == "custom") state.displayName else name,
                                         baseUrl = template.baseUrl,
+                                        kinds = if (template.id == "custom") state.kinds else template.kinds,
+                                        chatModel = if (template.id == "custom") state.chatModel else template.chatModel,
+                                        asrModel = if (template.id == "custom") state.asrModel else template.asrModel,
+                                        ttsModel = if (template.id == "custom") state.ttsModel else template.ttsModel,
+                                        ttsVoice = if (template.id == "custom") state.ttsVoice else template.ttsVoice,
                                     )
                                     templateExpanded = false
                                 },
@@ -382,6 +426,10 @@ private fun ProviderEditPage(
                     onValueChange = { state = state.copy(displayName = it) },
                     label = { Text(stringResource(R.string.provider_name)) },
                     singleLine = true,
+                    isError = validationError == R.string.provider_name_required,
+                    supportingText = if (validationError == R.string.provider_name_required) {
+                        { Text(stringResource(R.string.provider_name_required)) }
+                    } else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -393,7 +441,9 @@ private fun ProviderEditPage(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                     isError = validationError == R.string.invalid_base_url,
-                    supportingText = validationError?.let { { Text(stringResource(it)) } },
+                    supportingText = if (validationError == R.string.invalid_base_url) {
+                        { Text(stringResource(R.string.invalid_base_url)) }
+                    } else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -433,6 +483,9 @@ private fun ProviderEditPage(
                         label = stringResource(R.string.chat_model),
                         value = state.chatModel,
                         models = models,
+                        errorText = if (validationError == R.string.chat_model_required) {
+                            stringResource(R.string.chat_model_required)
+                        } else null,
                         onValueChange = { state = state.copy(chatModel = it) },
                     )
                 }
@@ -443,6 +496,9 @@ private fun ProviderEditPage(
                         label = stringResource(R.string.asr_model),
                         value = state.asrModel,
                         models = models,
+                        errorText = if (validationError == R.string.asr_model_required) {
+                            stringResource(R.string.asr_model_required)
+                        } else null,
                         onValueChange = { state = state.copy(asrModel = it) },
                     )
                 }
@@ -453,6 +509,9 @@ private fun ProviderEditPage(
                         label = stringResource(R.string.tts_model),
                         value = state.ttsModel,
                         models = models,
+                        errorText = if (validationError == R.string.tts_model_required) {
+                            stringResource(R.string.tts_model_required)
+                        } else null,
                         onValueChange = { state = state.copy(ttsModel = it) },
                     )
                 }
@@ -462,6 +521,10 @@ private fun ProviderEditPage(
                         onValueChange = { state = state.copy(ttsVoice = it) },
                         label = { Text(stringResource(R.string.tts_voice)) },
                         singleLine = true,
+                        isError = validationError == R.string.tts_voice_required,
+                        supportingText = if (validationError == R.string.tts_voice_required) {
+                            { Text(stringResource(R.string.tts_voice_required)) }
+                        } else null,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -490,23 +553,42 @@ private fun ProviderEditPage(
                         onClick = {
                             validationError = validateEditor(state, allowedCleartextHosts)
                             if (validationError == null) {
+                                val testState = state
                                 scope.launch {
                                     connection = ConnectionState.Testing.also(onConnectionChanged)
-                                    val profile = state.toProfile(timeoutMs = PROBE_TIMEOUT_MS)
-                                    val results = state.kinds.map { kind ->
-                                        probe.probe(profile.copy(kind = kind), state.apiKey.ifBlank { null })
-                                    }
-                                    val failure = results.firstOrNull { it !is ProbeResult.Ok }
-                                    if (failure == null) {
-                                        val availableModels = results.filterIsInstance<ProbeResult.Ok>().flatMap { it.models }.distinct()
-                                        models = availableModels
-                                        if (state.chatModel.isBlank() && availableModels.isNotEmpty()) {
-                                            state = state.copy(chatModel = availableModels.first())
+                                    try {
+                                        val profile = testState.toProfile(timeoutMs = PROBE_TIMEOUT_MS)
+                                        val results = coroutineScope {
+                                            testState.kinds.map { kind ->
+                                                async {
+                                                    probe.probe(
+                                                        profile.copy(kind = kind),
+                                                        testState.apiKey.ifBlank { null },
+                                                    )
+                                                }
+                                            }.awaitAll()
                                         }
-                                        connection = ConnectionState.Connected(results.maxOfOrNull { it.latencyMs } ?: 0)
-                                            .also(onConnectionChanged)
-                                    } else {
-                                        connection = ConnectionState.Failed(failure).also(onConnectionChanged)
+                                        val failure = results.firstOrNull { it !is ProbeResult.Ok }
+                                        if (failure == null) {
+                                            val availableModels = results.filterIsInstance<ProbeResult.Ok>()
+                                                .flatMap { it.models }
+                                                .distinct()
+                                            models = availableModels
+                                            if (state.chatModel.isBlank() && availableModels.isNotEmpty()) {
+                                                state = state.copy(chatModel = availableModels.first())
+                                            }
+                                            connection = ConnectionState.Connected(
+                                                results.maxOfOrNull { it.latencyMs } ?: 0,
+                                            ).also(onConnectionChanged)
+                                        } else {
+                                            connection = ConnectionState.Failed(failure).also(onConnectionChanged)
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (exception: Exception) {
+                                        connection = ConnectionState.Failed(
+                                            ProbeResult.Unexpected(exception.javaClass.simpleName, 0),
+                                        ).also(onConnectionChanged)
                                     }
                                 }
                             }
@@ -548,6 +630,7 @@ private fun ModelField(
     label: String,
     value: String,
     models: List<String>,
+    errorText: String? = null,
     onValueChange: (String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -557,6 +640,8 @@ private fun ModelField(
             onValueChange = onValueChange,
             label = { Text(label) },
             singleLine = true,
+            isError = errorText != null,
+            supportingText = errorText?.let { message -> { Text(message) } },
             trailingIcon = if (models.isNotEmpty()) ({ ExposedDropdownMenuDefaults.TrailingIcon(expanded) }) else null,
             modifier = Modifier.fillMaxWidth().menuAnchor(),
         )
@@ -601,6 +686,318 @@ private fun HeadersEditor(headers: List<HeaderField>, onChange: (List<HeaderFiel
                 }
             }
         }
+    }
+}
+
+private data class TerminologyEditorState(
+    val previousSource: String? = null,
+    val source: String = "",
+    val target: String = "",
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TerminologyPage(
+    entries: List<TerminologyUiEntry>,
+    syncAvailable: Boolean,
+    syncAllowed: Boolean,
+    syncCredentialConfigured: Boolean,
+    snackbar: SnackbarHostState,
+    onBack: () -> Unit,
+    onSave: suspend (String?, String, String) -> Result<Unit>,
+    onDelete: suspend (String) -> Result<Unit>,
+    onSync: suspend () -> Result<Unit>,
+    onSaveSyncCredential: suspend (String?) -> Result<Unit>,
+) {
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var editor by remember { mutableStateOf<TerminologyEditorState?>(null) }
+    var deleteCandidate by remember { mutableStateOf<TerminologyUiEntry?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var syncing by remember { mutableStateOf(false) }
+    var credentialDialogVisible by remember { mutableStateOf(false) }
+    var credential by remember { mutableStateOf("") }
+    var credentialSaving by remember { mutableStateOf(false) }
+    val filtered = entries.filter { entry ->
+        query.isBlank() || entry.source.contains(query, ignoreCase = true) ||
+            entry.target.contains(query, ignoreCase = true)
+    }
+    val operationFailedMessage = stringResource(R.string.operation_failed)
+    val savedMessage = stringResource(R.string.terminology_saved)
+    val deletedMessage = stringResource(R.string.terminology_deleted)
+    val syncedMessage = stringResource(R.string.terminology_synced)
+    val credentialSavedMessage = stringResource(R.string.terminology_sync_credential_saved)
+    val credentialClearedMessage = stringResource(R.string.terminology_sync_credential_cleared)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.terminology_title_count, entries.size, MAX_TERMINOLOGY_ENTRIES)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    if (syncAvailable) {
+                        IconButton(
+                            enabled = syncAllowed && syncCredentialConfigured && !syncing,
+                            onClick = {
+                                syncing = true
+                                scope.launch {
+                                    val result = onSync()
+                                    syncing = false
+                                    snackbar.showSnackbar(if (result.isSuccess) syncedMessage else operationFailedMessage)
+                                }
+                            },
+                        ) {
+                            if (syncing) {
+                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Default.Sync, contentDescription = stringResource(R.string.sync_terminology))
+                            }
+                        }
+                    }
+                    IconButton(
+                        enabled = !syncing && entries.size < MAX_TERMINOLOGY_ENTRIES,
+                        onClick = { editor = TerminologyEditorState() },
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_terminology))
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        ) {
+            item {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(R.string.search_terminology)) },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.clear_search))
+                            }
+                        }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                )
+            }
+            item {
+                Text(
+                    stringResource(
+                        when {
+                            !syncAvailable -> R.string.terminology_sync_unconfigured
+                            !syncAllowed -> R.string.terminology_sync_offline
+                            !syncCredentialConfigured -> R.string.terminology_sync_credential_missing
+                            else -> R.string.terminology_sync_manual
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+            if (syncAvailable) {
+                item {
+                    OutlinedButton(
+                        enabled = !syncing,
+                        onClick = {
+                            credential = ""
+                            credentialDialogVisible = true
+                        },
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    ) {
+                        Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            stringResource(
+                                if (syncCredentialConfigured) {
+                                    R.string.update_terminology_sync_credential
+                                } else {
+                                    R.string.configure_terminology_sync_credential
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+            if (filtered.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(if (entries.isEmpty()) R.string.no_terminology else R.string.no_terminology_matches),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                }
+            } else {
+                items(filtered, key = { it.source.lowercase() }) { entry ->
+                    ListItem(
+                        headlineContent = { Text(entry.source) },
+                        supportingContent = { Text(entry.target) },
+                        trailingContent = {
+                            Row {
+                                IconButton(enabled = !syncing, onClick = {
+                                    editor = TerminologyEditorState(entry.source, entry.source, entry.target)
+                                }) {
+                                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit_terminology, entry.source))
+                                }
+                                IconButton(enabled = !syncing, onClick = { deleteCandidate = entry }) {
+                                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_terminology, entry.source))
+                                }
+                            }
+                        },
+                    )
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+
+    editor?.let { value ->
+        val invalid = value.source.isBlank() || value.target.isBlank() ||
+            value.source.length > MAX_TERMINOLOGY_SOURCE_LENGTH ||
+            value.target.length > MAX_TERMINOLOGY_TARGET_LENGTH ||
+            value.source.contains('\n') || value.source.contains('\r') ||
+            value.target.contains('\n') || value.target.contains('\r')
+        AlertDialog(
+            onDismissRequest = { if (!saving) editor = null },
+            title = {
+                Text(stringResource(if (value.previousSource == null) R.string.add_terminology else R.string.edit_terminology_title))
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = value.source,
+                        onValueChange = { editor = value.copy(source = it) },
+                        label = { Text(stringResource(R.string.terminology_source)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = value.target,
+                        onValueChange = { editor = value.copy(target = it) },
+                        label = { Text(stringResource(R.string.terminology_target)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (invalid && (value.source.isNotEmpty() || value.target.isNotEmpty())) {
+                        Text(
+                            stringResource(R.string.invalid_terminology),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !invalid && !saving,
+                    onClick = {
+                        saving = true
+                        scope.launch {
+                            val result = onSave(value.previousSource, value.source.trim(), value.target.trim())
+                            saving = false
+                            if (result.isSuccess) editor = null
+                            snackbar.showSnackbar(if (result.isSuccess) savedMessage else operationFailedMessage)
+                        }
+                    },
+                ) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                TextButton(enabled = !saving, onClick = { editor = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    deleteCandidate?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { deleteCandidate = null },
+            title = { Text(stringResource(R.string.delete_terminology_title)) },
+            text = { Text(stringResource(R.string.delete_terminology_message, entry.source)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteCandidate = null
+                    scope.launch {
+                        val result = onDelete(entry.source)
+                        snackbar.showSnackbar(if (result.isSuccess) deletedMessage else operationFailedMessage)
+                    }
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteCandidate = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    if (credentialDialogVisible) {
+        AlertDialog(
+            onDismissRequest = { if (!credentialSaving) credentialDialogVisible = false },
+            title = { Text(stringResource(R.string.terminology_sync_credential_title)) },
+            text = {
+                OutlinedTextField(
+                    value = credential,
+                    onValueChange = { credential = it },
+                    label = { Text(stringResource(R.string.terminology_sync_credential)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = credential.isNotBlank() && !credentialSaving,
+                    onClick = {
+                        credentialSaving = true
+                        scope.launch {
+                            val result = onSaveSyncCredential(credential.trim())
+                            credentialSaving = false
+                            if (result.isSuccess) credentialDialogVisible = false
+                            snackbar.showSnackbar(
+                                if (result.isSuccess) {
+                                    credentialSavedMessage
+                                } else {
+                                    operationFailedMessage
+                                },
+                            )
+                        }
+                    },
+                ) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                Row {
+                    if (syncCredentialConfigured) {
+                        TextButton(
+                            enabled = !credentialSaving,
+                            onClick = {
+                                credentialSaving = true
+                                scope.launch {
+                                    val result = onSaveSyncCredential(null)
+                                    credentialSaving = false
+                                    if (result.isSuccess) credentialDialogVisible = false
+                                    snackbar.showSnackbar(
+                                        if (result.isSuccess) credentialClearedMessage else operationFailedMessage,
+                                    )
+                                }
+                            },
+                        ) { Text(stringResource(R.string.clear_terminology_sync_credential)) }
+                    }
+                    TextButton(enabled = !credentialSaving, onClick = { credentialDialogVisible = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
+            },
+        )
     }
 }
 
@@ -822,13 +1219,22 @@ private fun probeResultText(result: ProbeResult): String = when (result) {
     is ProbeResult.Unauthorized -> stringResource(R.string.probe_unauthorized)
     is ProbeResult.NotFound -> stringResource(R.string.probe_not_found)
     is ProbeResult.Timeout -> stringResource(R.string.probe_timeout)
+    is ProbeResult.RateLimited -> stringResource(R.string.probe_rate_limited)
+    is ProbeResult.ServerError -> stringResource(R.string.probe_server_error, result.statusCode)
+    is ProbeResult.RequestRejected -> stringResource(R.string.probe_request_rejected, result.statusCode)
+    is ProbeResult.EmptyResponse -> stringResource(R.string.probe_empty_response, result.statusCode)
+    is ProbeResult.Unexpected -> stringResource(R.string.probe_unexpected, result.errorType)
     is ProbeResult.SchemaMismatch -> stringResource(R.string.probe_schema_mismatch)
 }
 
-private fun validateEditor(editor: ProviderEditor, allowedCleartextHosts: Set<String>): Int? = when {
+internal fun validateEditor(editor: ProviderEditor, allowedCleartextHosts: Set<String>): Int? = when {
     editor.displayName.isBlank() -> R.string.provider_name_required
     BaseUrlValidator.validate(editor.baseUrl, allowedCleartextHosts) !is BaseUrlValidation.Valid -> R.string.invalid_base_url
     editor.kinds.isEmpty() -> R.string.capability_required
+    ProviderKind.CHAT in editor.kinds && editor.chatModel.isBlank() -> R.string.chat_model_required
+    ProviderKind.ASR in editor.kinds && editor.asrModel.isBlank() -> R.string.asr_model_required
+    ProviderKind.TTS in editor.kinds && editor.ttsModel.isBlank() -> R.string.tts_model_required
+    ProviderKind.TTS in editor.kinds && editor.ttsVoice.isBlank() -> R.string.tts_voice_required
     else -> null
 }
 
@@ -850,4 +1256,7 @@ private fun kindLabel(kind: ProviderKind): String = stringResource(
     },
 )
 
-private const val PROBE_TIMEOUT_MS = 1_500L
+private const val PROBE_TIMEOUT_MS = 10_000L
+private const val MAX_TERMINOLOGY_ENTRIES = 5_000
+private const val MAX_TERMINOLOGY_SOURCE_LENGTH = 120
+private const val MAX_TERMINOLOGY_TARGET_LENGTH = 240

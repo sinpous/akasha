@@ -4,6 +4,14 @@ import kotlin.math.ln
 
 data class SelectedGlossary(val hotWords: List<String>, val translations: Map<String, String>)
 
+fun interface GlossarySelector {
+    fun select(context: String): SelectedGlossary
+
+    companion object {
+        val Empty = GlossarySelector { SelectedGlossary(emptyList(), emptyMap()) }
+    }
+}
+
 /** Selects at most 30 context-relevant terms using deterministic TF-IDF scoring. */
 object ContextGlossarySelector {
     fun select(context: String, entries: List<GlossaryEntry>, limit: Int = MAX_INJECTED): SelectedGlossary {

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -159,6 +160,31 @@ class TranslationAgentTest {
         assertEquals(2, events.filterIsInstance<TranslationEvent.Unavailable>().size)
     }
 
+    @Test
+    fun `each final sentence injects at most thirty context relevant glossary entries`() = runTest {
+        val provider = RecordingProvider()
+        val entries = (1..35).map { index ->
+            GlossaryEntry("term$index", "translation$index", index.toLong())
+        } + GlossaryEntry("unrelated", "must-not-be-sent", 100)
+        val source = (1..35).joinToString(" ") { "term$it" }
+        val agent = TranslationAgent(
+            listOf(TranslationBackend(provider, "model")),
+            TranslationPrompt("translate"),
+            glossarySelector = GlossarySelector { context ->
+                ContextGlossarySelector.select(context, entries)
+            },
+        )
+
+        agent.translate(flowOf(AsrEvent.Final(source, 0, 1, null))).toList()
+
+        val prompt = provider.requests.single().messages.last().content
+        val injected = prompt.substringAfter("Glossary: ").split("; ")
+        assertEquals(30, injected.size)
+        assertTrue(injected.all { '=' in it })
+        assertTrue(injected.any { it.endsWith("=translation35") })
+        assertFalse(prompt.contains("must-not-be-sent"))
+    }
+
     private fun agent(now: () -> Long) = TranslationAgent(
         listOf(TranslationBackend(FakeLlmProvider(responseText = "translated", tokenIntervalMs = 0), "model")),
         TranslationPrompt("translate"),
@@ -175,6 +201,20 @@ class TranslationAgentTest {
             emit(LlmDelta.Done)
         }
         override suspend fun complete(request: LlmRequest) = Result.success("ok")
+        override suspend fun listModels() = Result.success(emptyList<String>())
+    }
+
+    private class RecordingProvider : LlmProvider {
+        override val id = "recording"
+        val requests = mutableListOf<LlmRequest>()
+
+        override fun stream(request: LlmRequest): Flow<LlmDelta> = flow {
+            requests += request
+            emit(LlmDelta.Token("translated"))
+            emit(LlmDelta.Done)
+        }
+
+        override suspend fun complete(request: LlmRequest) = Result.success("translated")
         override suspend fun listModels() = Result.success(emptyList<String>())
     }
 }

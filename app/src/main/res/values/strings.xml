@@ -3,7 +3,7 @@
     <string name="headset_microphone_fallback">耳机麦克风不可用，已切回手机麦克风</string>
     <string name="tts_unavailable">语音播报暂时不可用</string>
     <string name="privacy_notice_title">数据处理说明</string>
-    <string name="privacy_notice_message">使用在线服务时，脱敏后的文本会发送到你配置的第三方服务商。Akasha 不控制第三方如何保存或处理这些数据；如需完全离线，请在路由设置中启用“仅离线”。原始音频不会保存。</string>
+    <string name="privacy_notice_message">使用在线服务时，脱敏后的文本会发送到你配置的第三方服务商。手动同步组织词表会把本地术语发送到构建所配置的组织端点。Akasha 不控制这些服务如何保存或处理数据；如需完全离线，请在路由设置中启用“仅离线”。原始音频不会保存。</string>
     <string name="privacy_notice_acknowledge">我已了解</string>
     <string name="diagnostics_route_phone">手机麦克风</string>
     <string name="diagnostics_route_switching">正在切换到耳机</string>

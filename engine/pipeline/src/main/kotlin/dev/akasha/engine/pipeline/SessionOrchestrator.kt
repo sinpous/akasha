@@ -7,6 +7,8 @@ import dev.akasha.core.model.AudioChunk
 import dev.akasha.core.model.Utterance
 import dev.akasha.engine.explanation.ExplanationEvent
 import dev.akasha.engine.explanation.ExplanationRequest
+import dev.akasha.engine.translation.ContextGlossarySelector
+import dev.akasha.engine.translation.GlossaryEntry
 import dev.akasha.engine.translation.TranslationEvent
 import dev.akasha.provider.api.AsrEvent
 import dev.akasha.provider.api.AsrOptions
@@ -48,6 +50,7 @@ class SessionOrchestrator(
     translationRouter: TranslationRouter,
     private val explanationRouter: ExplanationRouter,
     private val snapshots: SessionSnapshotStore,
+    private val terminologyEntries: StateFlow<List<GlossaryEntry>> = MutableStateFlow(emptyList()),
     private val latencyReporter: PipelineLatencyReporter = PipelineLatencyReporter { _, _ -> },
     private val failureReporter: PipelineFailureReporter = PipelineFailureReporter { },
     private val elapsedRealtimeNanos: () -> Long = android.os.SystemClock::elapsedRealtimeNanos,
@@ -59,6 +62,7 @@ class SessionOrchestrator(
     private val speakerDiarizer = SessionSpeakerDiarizer()
     private val forceLocalAsr = MutableStateFlow(false)
     private val mutableState = MutableStateFlow(SessionUiState())
+    private val asrContext = MutableStateFlow("")
     val state: StateFlow<SessionUiState> = mutableState.asStateFlow()
     private val timedAsrKeys = linkedSetOf<String>()
     private val translationStartedNanos = ConcurrentHashMap<String, Long>()
@@ -87,12 +91,18 @@ class SessionOrchestrator(
         effective to device
     }.distinctUntilChanged()
 
-    private val asrEvents = decisions.flatMapLatest { (decision, device) ->
+    private val asrEvents = combine(decisions, terminologyEntries, asrContext) { decisionAndDevice, entries, context ->
+        decisionAndDevice to ContextGlossarySelector.select(context, entries).hotWords
+    }.distinctUntilChanged().flatMapLatest { (decisionAndDevice, hotWords) ->
+        val (decision, device) = decisionAndDevice
         updateRoute(decision, device)
         val provider = asrResolver.resolve(decision.asr) ?: return@flatMapLatest emptyFlow()
         provider.transcribe(
             audio,
-            AsrOptions(eagerPartial = decision.asr != AsrRoute.CloudDegradedPartial),
+            AsrOptions(
+                hotWords = hotWords,
+                eagerPartial = decision.asr != AsrRoute.CloudDegradedPartial,
+            ),
         )
     }.onEach(::recordAsrTiming).shareIn(scope, SharingStarted.Eagerly, replay = 0)
 
@@ -132,7 +142,12 @@ class SessionOrchestrator(
         updateItem(utteranceId) { it.copy(explainState = ExplainUiState.Pending) }
         val accepted = explanationRouter.submit(
             route,
-            ExplanationRequest(utteranceId, item.utterance.sourceText, manual = true),
+            ExplanationRequest(
+                utteranceId,
+                item.utterance.sourceText,
+                glossary = glossaryFor(item.utterance.sourceText),
+                manual = true,
+            ),
         )
         if (!accepted) {
             updateItem(utteranceId) { it.copy(explainState = ExplainUiState.Unavailable) }
@@ -152,12 +167,17 @@ class SessionOrchestrator(
                         AsrUiState.Final,
                         speakerDiarizer.label(event.speakerId),
                     )
+                    refreshAsrContext()
                     val decision = mutableState.value.route
                     if (decision != null && decision.explanation != MachineRoute.Disabled) {
                         updateItem(key(event.startMs)) { it.copy(explainState = ExplainUiState.Pending) }
                         val submitted = explanationRouter.submit(
                             decision.explanation,
-                            ExplanationRequest(key(event.startMs), event.text),
+                            ExplanationRequest(
+                                key(event.startMs),
+                                event.text,
+                                glossary = glossaryFor(event.text),
+                            ),
                         )
                         if (!submitted) {
                             updateItem(key(event.startMs)) { it.copy(explainState = ExplainUiState.Disabled) }
@@ -304,6 +324,18 @@ class SessionOrchestrator(
         }
     }
 
+    private fun glossaryFor(context: String): Map<String, String> =
+        ContextGlossarySelector.select(context, terminologyEntries.value).translations
+
+    private fun refreshAsrContext() {
+        asrContext.value = mutableState.value.utterances.asSequence()
+            .filter { it.asrState == AsrUiState.Final }
+            .map { it.utterance.sourceText }
+            .toList()
+            .takeLast(ASR_CONTEXT_SIZE)
+            .joinToString("\n")
+    }
+
     private fun updateRoute(decision: RouteDecision, device: DeviceStatus) {
         mutableState.update { current ->
             current.copy(
@@ -321,6 +353,7 @@ class SessionOrchestrator(
         if (restored.isNotEmpty()) mutableState.update { current ->
             if (current.utterances.isEmpty()) current.copy(utterances = restored) else current
         }
+        refreshAsrContext()
     }
 
     private fun key(startMs: Long) = "utterance-$startMs"
@@ -330,6 +363,7 @@ class SessionOrchestrator(
         const val MAX_TIMED_UTTERANCES = 1_024
         const val NANOS_PER_MILLISECOND = 1_000_000L
         const val RECOVERY_CONTEXT_MS = 30_000L
+        const val ASR_CONTEXT_SIZE = 3
     }
 }
 

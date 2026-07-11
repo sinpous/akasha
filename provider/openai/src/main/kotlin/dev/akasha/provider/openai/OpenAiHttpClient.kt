@@ -3,9 +3,6 @@ package dev.akasha.provider.openai
 import dev.akasha.core.model.ProviderError
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
@@ -71,15 +68,14 @@ class OpenAiHttpClient(
 internal suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
     continuation.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
-        override fun onFailure(call: Call, e: IOException) = continuation.resumeExceptionSafely(e)
+        override fun onFailure(call: Call, e: IOException) {
+            continuation.resumeWith(Result.failure(e))
+        }
+
         override fun onResponse(call: Call, response: Response) {
-            if (continuation.isActive) continuation.resume(response) else response.close()
+            continuation.resume(response) { _, cancelledResponse, _ -> cancelledResponse.close() }
         }
     })
-}
-
-private fun <T> CancellableContinuation<T>.resumeExceptionSafely(error: Throwable) {
-    if (isActive) resumeWithException(error)
 }
 
 internal fun IOException.toProviderError() = ProviderError(

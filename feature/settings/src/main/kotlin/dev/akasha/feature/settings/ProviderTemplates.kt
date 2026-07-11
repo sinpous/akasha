@@ -1,11 +1,17 @@
 package dev.akasha.feature.settings
 
 import androidx.annotation.StringRes
+import dev.akasha.core.model.ProviderKind
 
 internal data class ProviderTemplate(
     val id: String,
     @StringRes val nameRes: Int,
     val baseUrl: String,
+    val kinds: Set<ProviderKind> = setOf(ProviderKind.CHAT),
+    val chatModel: String = "",
+    val asrModel: String = "",
+    val ttsModel: String = "",
+    val ttsVoice: String = "",
 )
 
 internal val providerTemplates = listOf(
@@ -13,7 +19,16 @@ internal val providerTemplates = listOf(
     ProviderTemplate("deepseek", R.string.template_deepseek, "https://api.deepseek.com/v1"),
     ProviderTemplate("moonshot", R.string.template_moonshot, "https://api.moonshot.cn/v1"),
     ProviderTemplate("zhipu", R.string.template_zhipu, "https://open.bigmodel.cn/api/paas/v4"),
-    ProviderTemplate("siliconflow", R.string.template_siliconflow, "https://api.siliconflow.cn/v1"),
+    ProviderTemplate(
+        id = "siliconflow",
+        nameRes = R.string.template_siliconflow,
+        baseUrl = "https://api.siliconflow.cn/v1",
+        kinds = ProviderKind.entries.toSet(),
+        chatModel = "Pro/zai-org/GLM-4.7",
+        asrModel = "FunAudioLLM/SenseVoiceSmall",
+        ttsModel = "FunAudioLLM/CosyVoice2-0.5B",
+        ttsVoice = "FunAudioLLM/CosyVoice2-0.5B:anna",
+    ),
     ProviderTemplate("openrouter", R.string.template_openrouter, "https://openrouter.ai/api/v1"),
     ProviderTemplate("groq", R.string.template_groq, "https://api.groq.com/openai/v1"),
     ProviderTemplate("ollama", R.string.template_ollama, "http://127.0.0.1:11434/v1"),

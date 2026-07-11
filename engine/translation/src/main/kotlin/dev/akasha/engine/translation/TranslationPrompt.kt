@@ -21,8 +21,8 @@ class TranslationPrompt(private val systemPrompt: String) {
         val glossary = linkedMapOf<String, String>().apply {
             hotWords.filter(String::isNotBlank).forEach { put(it, it) }
             putAll(userGlossary.filterKeys(String::isNotBlank))
-        }
-        val suffix = if (glossary.isEmpty()) "" else glossary.entries.joinToString(
+        }.entries.take(ContextGlossarySelector.MAX_INJECTED)
+        val suffix = if (glossary.isEmpty()) "" else glossary.joinToString(
             prefix = "\n\nGlossary: ",
             separator = "; ",
         ) { (source, target) -> "$source=$target" }

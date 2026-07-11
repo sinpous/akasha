@@ -44,6 +44,12 @@ Verified:
 - Anonymous telemetry now has a complete optional transport: default builds have no sender, enabled builds require a paired HTTPS endpoint and SHA-256 certificate pin, redirects are disabled, and `offlineOnly` blocks the request before socket I/O. The JSON schema can represent only latency percentiles, dropped-frame totals, and fixed-enum error counts.
 - Telemetry consent is excluded from cloud backup and device transfer. Pipeline diagnostic callbacks are isolated from subtitle work, and diagnostics now renders the configured cloud ASR model or installed local sherpa model ID instead of a route enum.
 - Final S34 Debug and minified Release APKs both completed user-level uninstall, fresh install, and cold start. Five seconds later both PIDs were alive, both activities were resumed, both crash buffers were empty, and the Release package was not debuggable.
+- The S18 terminology page supports search and local add/edit/delete for up to 5,000 normalized entries. The file lives under `noBackupFilesDir`; context selection injects at most 30 relevant terms into cloud ASR hot words, translation prompts, and explanation requests.
+- Optional organization glossary sync is manual-only and absent from default builds. Configured builds require paired HTTPS endpoint/certificate-pin values plus a separately entered encrypted Bearer credential; API 35 backup tests confirmed that neither the credential preferences nor the local glossary enter backup/device transfer.
+- A one-time SiliconFlow credential was exercised without persistence. `/models` returned 91 models, the configured SenseVoice ASR returned a valid transcript, and CosyVoice returned non-empty audio. The API 35 provider editor then passed four consecutive combined Chat/ASR/TTS connection tests (`1073 ms`, `1123 ms`, `729 ms`, and `226 ms`).
+- The original TTS probe reproduced `NetworkOnMainThreadException`: the OkHttp callback resumed on the Compose dispatcher before the streaming body read. Probe request construction and response consumption now run on `Dispatchers.IO`; callback cancellation uses cancellation-safe continuation resumption, JSON bodies are bounded to 2 MiB, TTS reads only the first byte, and HTTP 429/5xx/rejection/empty-body failures have separate UI states.
+- Returning from the provider editor immediately after starting a combined probe cancelled the request without terminating the process or adding a crash record. The temporary credential and app test data were then cleared.
+- Final S35 Debug and minified Release APKs both completed user-level uninstall, fresh install, and cold start. Five seconds later their PIDs were alive, their activities remained resumed, both crash buffers were empty, and the Release package was not debuggable.
 
 Build evidence:
 
@@ -73,5 +79,11 @@ Build evidence:
 - S34 Debug APK: v2 signed, SHA-256 `7d3c71ce1ab5227c8306bb78d6abe6e60aa868ed554d0da7337d54537af66fe0`.
 - S34 Gradle-signed Release APK: v2 signed, SHA-256 `7d076b668b45fc8154f11a78f004a4b9e0ab94408769183cf7ff9478542c2c01`.
 - `scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release.apk`: passed.
+- S35 terminology, pipeline, provider-probe, OpenAI provider, settings, and app unit tests: successful, including concurrent glossary mutation, cancellation-after-late-headers, bounded-response, and off-main-thread response-read regressions.
+- `./gradlew :feature:settings:connectedDebugAndroidTest :app:connectedDebugAndroidTest --max-workers=2`: 5 settings tests and 3 app tests, successful in 23s on API 35.
+- Final S35 `./gradlew build checkModuleBoundaries --max-workers=2`: 2105 tasks, successful in 2m54s.
+- S35 Debug APK: v2 signed, SHA-256 `62e2dcc1da7c5edeefcb0fb3cabfda9f2913464f11faf64bfaa504cf45409870`.
+- S35 Gradle-signed Release APK: v2 signed, SHA-256 `9de10bb1e5996ac2f2519e91b4c53c154f90304e4bc59d05797e7e25c9edd78c`.
+- `scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release.apk`: passed; additional source and Debug/Release APK key-pattern scans found no embedded test credential.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

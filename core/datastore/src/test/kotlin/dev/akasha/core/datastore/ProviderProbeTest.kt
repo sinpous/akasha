@@ -4,11 +4,17 @@ import dev.akasha.core.model.ProviderKind
 import dev.akasha.core.model.ProviderProfile
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
+import okio.BufferedSource
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -71,7 +77,10 @@ class ProviderProbeTest {
         val request = server.takeRequest()
 
         assertEquals("/v1/audio/speech", request.path)
-        assertTrue(request.body.readUtf8().contains("\"input\":\"测\""))
+        val body = request.body.readUtf8()
+        assertTrue(body.contains("\"input\":\"测试连接\""))
+        assertTrue(body.contains("\"speed\":1.0"))
+        assertTrue(body.contains("\"response_format\":\"mp3\""))
     }
 
     @Test
@@ -80,12 +89,19 @@ class ProviderProbeTest {
         assertInstanceOf(ProbeResult.Unauthorized::class.java, probe.probe(profile(ProviderKind.CHAT)))
         server.enqueue(MockResponse().setResponseCode(404))
         assertInstanceOf(ProbeResult.NotFound::class.java, probe.probe(profile(ProviderKind.CHAT)))
-        server.enqueue(MockResponse().setResponseCode(500))
-        assertInstanceOf(ProbeResult.SchemaMismatch::class.java, probe.probe(profile(ProviderKind.CHAT)))
+        server.enqueue(MockResponse().setResponseCode(429))
+        assertInstanceOf(ProbeResult.RateLimited::class.java, probe.probe(profile(ProviderKind.CHAT)))
+        server.enqueue(MockResponse().setResponseCode(503))
+        val unavailable = probe.probe(profile(ProviderKind.CHAT)) as ProbeResult.ServerError
+        assertEquals(503, unavailable.statusCode)
+        server.enqueue(MockResponse().setResponseCode(400))
+        val rejected = probe.probe(profile(ProviderKind.CHAT)) as ProbeResult.RequestRejected
+        assertEquals(400, rejected.statusCode)
         server.enqueue(MockResponse().setBody("{}"))
         assertInstanceOf(ProbeResult.SchemaMismatch::class.java, probe.probe(profile(ProviderKind.CHAT)))
-        server.enqueue(MockResponse().setBody(""))
-        assertInstanceOf(ProbeResult.SchemaMismatch::class.java, probe.probe(profile(ProviderKind.TTS)))
+        server.enqueue(MockResponse().setResponseCode(204))
+        val empty = probe.probe(profile(ProviderKind.TTS)) as ProbeResult.EmptyResponse
+        assertEquals(204, empty.statusCode)
     }
 
     @Test
@@ -102,6 +118,65 @@ class ProviderProbeTest {
         val invalid = profile(ProviderKind.CHAT).copy(baseUrl = "http://public.example/v1")
         assertInstanceOf(ProbeResult.SchemaMismatch::class.java, probe.probe(invalid))
         assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `invalid request metadata becomes a structured unexpected failure`() = runTest {
+        val invalid = profile(ProviderKind.TTS).copy(extraHeaders = mapOf("Bad Header" to "value"))
+
+        val result = probe.probe(invalid) as ProbeResult.Unexpected
+
+        assertEquals("IllegalArgumentException", result.errorType)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `response bodies are consumed away from the calling thread`() = runTest {
+        val caller = Thread.currentThread()
+        var reader: Thread? = null
+        val body = object : ResponseBody() {
+            override fun contentType() = "audio/mpeg".toMediaType()
+            override fun contentLength() = 1L
+            override fun source(): BufferedSource {
+                reader = Thread.currentThread()
+                return Buffer().writeByte(1)
+            }
+        }
+        val threadedProbe = ProviderProbe(
+            OkHttpClient.Builder().addInterceptor { chain ->
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body)
+                    .build()
+            }.build(),
+            keys,
+        )
+
+        assertInstanceOf(ProbeResult.Ok::class.java, threadedProbe.probe(profile(ProviderKind.TTS)))
+        assertTrue(reader != caller)
+    }
+
+    @Test
+    fun `oversized model response becomes a bounded schema failure`() = runTest {
+        server.enqueue(MockResponse().setBody(Buffer().write(ByteArray(2 * 1024 * 1024 + 1))))
+
+        val result = probe.probe(profile(ProviderKind.CHAT))
+
+        assertInstanceOf(ProbeResult.SchemaMismatch::class.java, result)
+    }
+
+    @Test
+    fun `cancelling an in flight probe cannot double resume its continuation`() = runBlocking {
+        server.enqueue(MockResponse().setBody("{\"data\":[]}").setHeadersDelay(200, TimeUnit.MILLISECONDS))
+        val job = launch { probe.probe(profile(ProviderKind.CHAT)) }
+        server.takeRequest(2, TimeUnit.SECONDS)
+
+        job.cancelAndJoin()
+
+        assertTrue(job.isCancelled)
     }
 
     private fun profile(kind: ProviderKind, timeoutMs: Long = TimeUnit.SECONDS.toMillis(2)) = ProviderProfile(

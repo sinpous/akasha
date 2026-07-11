@@ -28,6 +28,9 @@ import dev.akasha.engine.pipeline.SessionOrchestrator
 import dev.akasha.engine.pipeline.SessionUiState
 import dev.akasha.engine.translation.TranslationAgent
 import dev.akasha.engine.translation.TranslationBackend
+import dev.akasha.engine.translation.ContextGlossarySelector
+import dev.akasha.engine.translation.GlossaryEntry
+import dev.akasha.engine.translation.GlossarySelector
 import dev.akasha.engine.translation.LocalMachineTranslator
 import dev.akasha.engine.translation.TranslationPrompt
 import dev.akasha.provider.api.AsrEvent
@@ -61,6 +64,7 @@ class AppSessionRuntime(
     private val snapshots: SessionSnapshotStore,
     private val localTranslator: LocalMachineTranslator? = null,
     private val failureReporter: PipelineFailureReporter = PipelineFailureReporter { },
+    private val terminologyEntries: StateFlow<List<GlossaryEntry>> = MutableStateFlow(emptyList()),
 ) : Closeable {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -147,11 +151,13 @@ class AppSessionRuntime(
             built.llms.map { TranslationBackend(it.provider, it.model) },
             TranslationPrompt.fromAssets(appContext),
             localFallback = localTranslator,
+            glossarySelector = liveGlossarySelector(),
         )
         val offlineTranslation = TranslationAgent(
             emptyList(),
             TranslationPrompt.fromAssets(appContext),
             localFallback = localTranslator,
+            glossarySelector = liveGlossarySelector(),
         )
         val explanationAgent = built.llms.firstOrNull()?.let { backend ->
             ExplanationAgent(
@@ -192,6 +198,7 @@ class AppSessionRuntime(
             translationRouter = AgentTranslationRouter(cloudTranslation, offlineTranslation),
             explanationRouter = explanationRouter,
             snapshots = snapshots,
+            terminologyEntries = terminologyEntries,
             latencyReporter = latencyReporter,
             failureReporter = failureReporter,
         )
@@ -232,6 +239,10 @@ class AppSessionRuntime(
         val config = profile.toOpenAiConfig(settings) ?: return null
         val model = profile.chatModel?.takeIf(String::isNotBlank) ?: return null
         return LlmBackend(OpenAiLlmProvider(profile.uuid, config), model)
+    }
+
+    private fun liveGlossarySelector() = GlossarySelector { context ->
+        ContextGlossarySelector.select(context, terminologyEntries.value)
     }
 
     private fun recordLatency(metric: PipelineLatencyMetric, durationNanos: Long) {
