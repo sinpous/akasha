@@ -78,18 +78,24 @@ class DataStoreSettingsRepository(
 
     companion object {
         private const val FILE_NAME = "akasha_settings.pb"
+        @Volatile private var singleton: DataStoreSettingsRepository? = null
 
         /** Creates the production repository for [context]. */
         fun create(
             context: Context,
             apiKeyStore: ApiKeyStore = EncryptedApiKeyStore.create(context.applicationContext),
         ): DataStoreSettingsRepository {
+            singleton?.let { return it }
             val appContext = context.applicationContext
-            val dataStore = DataStoreFactory.create(
-                serializer = SettingsStateSerializer,
-                produceFile = { appContext.dataStoreFile(FILE_NAME) },
-            )
-            return DataStoreSettingsRepository(dataStore, apiKeyStore)
+            return synchronized(this) {
+                singleton ?: DataStoreSettingsRepository(
+                    DataStoreFactory.create(
+                        serializer = SettingsStateSerializer,
+                        produceFile = { appContext.dataStoreFile(FILE_NAME) },
+                    ),
+                    apiKeyStore,
+                ).also { singleton = it }
+            }
         }
     }
 }
