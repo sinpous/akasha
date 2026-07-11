@@ -1,0 +1,3 @@
+<resources>
+    <string name="headset_route_failed">Could not connect the headset microphone. Switched back to the phone microphone.</string>
+</resources>

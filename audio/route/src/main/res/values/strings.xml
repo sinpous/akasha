@@ -1,0 +1,3 @@
+<resources>
+    <string name="headset_route_failed">无法连接耳机麦克风，已切回手机麦克风</string>
+</resources>

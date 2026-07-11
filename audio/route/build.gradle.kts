@@ -1,1 +1,24 @@
 plugins { id("akasha.android.library") }
+
+android {
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+dependencies {
+    implementation(libs.coroutines.core)
+
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
+    testRuntimeOnly(libs.junit.vintage)
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+    systemProperty("robolectric.dependency.repo.id", "aliyun")
+    systemProperty("robolectric.dependency.repo.url", "https://maven.aliyun.com/repository/public")
+}
