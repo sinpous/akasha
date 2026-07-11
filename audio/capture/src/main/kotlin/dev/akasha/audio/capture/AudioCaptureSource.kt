@@ -1,0 +1,21 @@
+package dev.akasha.audio.capture
+
+import dev.akasha.core.model.AudioChunk
+import java.io.Closeable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Captures 16 kHz mono PCM16 blocks in 20 ms frames. */
+interface AudioCaptureSource : Closeable {
+    /** Hardware session id used by platform audio effects. */
+    val audioSessionId: Int
+
+    /** Number of oldest frames discarded because the two-second queue was full. */
+    val droppedChunks: StateFlow<Long>
+
+    /** Starts capture when collected and releases all resources when collection ends. */
+    fun audioChunks(): Flow<AudioChunk>
+}
+
+/** Signals that the device cannot initialize or continue microphone capture. */
+class AudioCaptureException(message: String) : IllegalStateException(message)

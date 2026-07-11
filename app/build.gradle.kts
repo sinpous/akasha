@@ -35,6 +35,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":audio:capture"))
     implementation(project(":core:datastore"))
     implementation(project(":feature:settings"))
     implementation(platform(libs.compose.bom))

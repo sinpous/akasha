@@ -1,0 +1,12 @@
+<resources>
+    <string name="capture_channel_name">Live interpretation</string>
+    <string name="capture_channel_description">Keeps microphone capture active in the background</string>
+    <string name="capture_notification_title">Akasha is listening</string>
+    <string name="capture_notification_active">Microphone capture is active</string>
+    <string name="capture_notification_paused">Microphone capture is paused</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="stop">Stop</string>
+    <string name="open_app">Open</string>
+    <string name="microphone_permission_required">Allow microphone access before starting interpretation</string>
+</resources>

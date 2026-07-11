@@ -1,0 +1,12 @@
+<resources>
+    <string name="capture_channel_name">实时听译</string>
+    <string name="capture_channel_description">保持麦克风采集在后台运行</string>
+    <string name="capture_notification_title">Akasha 正在听取</string>
+    <string name="capture_notification_active">麦克风采集进行中</string>
+    <string name="capture_notification_paused">麦克风采集已暂停</string>
+    <string name="pause">暂停</string>
+    <string name="resume">继续</string>
+    <string name="stop">停止</string>
+    <string name="open_app">打开</string>
+    <string name="microphone_permission_required">请允许麦克风权限后再开始听译</string>
+</resources>
