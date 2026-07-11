@@ -22,6 +22,10 @@ interface AudioCaptureSource : Closeable {
     /** Whether the latest complete 30-second window was below -45 dBFS. */
     val lowVolume: StateFlow<Boolean>
 
+    /** Aggregate software preprocessing state, when this source uses one. */
+    val softwareApmDiagnostics: SoftwareApmDiagnostics?
+        get() = null
+
     /** Starts capture when collected and releases all resources when collection ends. */
     fun audioChunks(): Flow<AudioChunk>
 }

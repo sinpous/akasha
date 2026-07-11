@@ -7,8 +7,12 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
+import dev.akasha.core.model.AudioProcessingMode
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -42,9 +46,30 @@ class DiagnosticsScreenDeviceTest {
         compose.onNodeWithText(
             "${context.getString(R.string.milliseconds, 600)} / " +
                 context.getString(R.string.milliseconds, 1_200),
-        ).assertIsDisplayed()
+        ).performScrollTo().assertIsDisplayed()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("whisper-live-2026-07"))
         compose.onNodeWithText("whisper-live-2026-07").assertIsDisplayed()
+    }
+
+    @Test
+    fun audioProcessingModeCanBeSelectedForAbComparison() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var selected = AudioProcessingMode.Auto
+        compose.setContent {
+            MaterialTheme {
+                DiagnosticsScreen(
+                    snapshot = DiagnosticsSnapshot(),
+                    onBack = {},
+                    onExport = {},
+                    audioProcessingMode = selected,
+                    onAudioProcessingModeChanged = { selected = it },
+                )
+            }
+        }
+
+        compose.onNodeWithText(context.getString(R.string.audio_processing_rnnoise)).performClick()
+
+        compose.runOnIdle { assertEquals(AudioProcessingMode.Rnnoise, selected) }
     }
 
     @Test

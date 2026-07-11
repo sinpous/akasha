@@ -70,6 +70,7 @@ import dev.akasha.engine.pipeline.MtUiState
 import dev.akasha.engine.pipeline.PipelineFailureReporter
 import dev.akasha.engine.translation.GlossaryEntry
 import dev.akasha.engine.translation.TerminologyRepository
+import dev.akasha.core.model.AudioProcessingMode
 import dev.akasha.core.model.VoiceSpec
 import dev.akasha.provider.systemtts.SystemTtsProvider
 import dev.akasha.provider.localasr.LocalAsrModelController
@@ -173,8 +174,10 @@ class MainActivity : ComponentActivity() {
     }
     private val captureState = MutableStateFlow<CaptureSessionState>(CaptureSessionState.Idle)
     private val captureSourceMode = MutableStateFlow(CaptureSourceMode.Microphone)
+    private val audioProcessingMode = MutableStateFlow(AudioProcessingMode.Auto)
     private var captureStateJob: Job? = null
     private var captureSourceModeJob: Job? = null
+    private var audioProcessingModeJob: Job? = null
     private var captureBinder: AudioCaptureService.CaptureBinder? = null
     private var captureBound = false
     private val captureConnection = object : ServiceConnection {
@@ -188,6 +191,10 @@ class MainActivity : ComponentActivity() {
             captureSourceModeJob = lifecycleScope.launch {
                 binder.sourceMode.collect { captureSourceMode.value = it }
             }
+            audioProcessingModeJob?.cancel()
+            audioProcessingModeJob = lifecycleScope.launch {
+                binder.audioProcessingMode.collect { audioProcessingMode.value = it }
+            }
             sessionRuntime.attach(binder.audio)
         }
 
@@ -197,6 +204,8 @@ class MainActivity : ComponentActivity() {
             captureStateJob = null
             captureSourceModeJob?.cancel()
             captureSourceModeJob = null
+            audioProcessingModeJob?.cancel()
+            audioProcessingModeJob = null
             captureState.value = CaptureSessionState.Idle
             captureBinder = null
         }
@@ -231,6 +240,7 @@ class MainActivity : ComponentActivity() {
                     val audioRouteState by bluetoothRouteManager.state.collectAsState()
                     val activeCaptureState by captureState.collectAsState()
                     val activeCaptureSource by captureSourceMode.collectAsState()
+                    val activeAudioProcessingMode by audioProcessingMode.collectAsState()
                     val sessionState by sessionRuntime.state.collectAsState()
                     val runtimeDiagnostics by sessionRuntime.diagnostics.collectAsState()
                     val localAsrModelState by localAsrModels.state.collectAsState()
@@ -385,6 +395,7 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(diagnosticsVisible, audioRouteState, runtimeDiagnostics) {
                         while (diagnosticsVisible) {
                             val effects = captureBinder?.effectState?.value ?: AudioEffectState()
+                            val softwareApm = captureBinder?.softwareApmDiagnostics
                             val routeName = when (audioRouteState) {
                                 AudioRouteState.PhoneMic -> getString(R.string.diagnostics_route_phone)
                                 is AudioRouteState.HeadsetMicRequested -> getString(R.string.diagnostics_route_switching)
@@ -400,6 +411,14 @@ class MainActivity : ComponentActivity() {
                                 droppedFrames = captureBinder?.droppedChunks?.value ?: 0,
                                 aecState = effects.aec.name,
                                 noiseSuppressionState = effects.noiseSuppressor.name,
+                                softwareApmBackend = softwareApm?.backend?.name ?: "BYPASSED",
+                                softwareApmProcessedFrames = softwareApm?.processedFrames ?: 0,
+                                softwareApmBypassedFrames = softwareApm?.bypassedFrames ?: 0,
+                                softwareApmFailedFrames = softwareApm?.failedFrames ?: 0,
+                                softwareApmMeanProcessingMicros = softwareApm
+                                    ?.takeIf { it.processedFrames > 0 }
+                                    ?.meanProcessingNanos
+                                    ?.div(1_000),
                                 route = routeName,
                                 bluetoothDevice = (audioRouteState as? AudioRouteState.HeadsetMicActive)?.deviceName,
                                 networkState = networkQualityLabel(runtimeDiagnostics.networkQuality),
@@ -422,6 +441,10 @@ class MainActivity : ComponentActivity() {
                             },
                             anonymousTelemetryEnabled = anonymousTelemetry,
                             anonymousTelemetryAvailable = telemetryAvailable,
+                            audioProcessingMode = activeAudioProcessingMode,
+                            onAudioProcessingModeChanged = { mode ->
+                                captureBinder?.setAudioProcessingMode(mode)
+                            },
                             onAnonymousTelemetryChanged = {
                                 val enabled = it && telemetryAvailable
                                 anonymousTelemetry = enabled
@@ -586,6 +609,8 @@ class MainActivity : ComponentActivity() {
         captureStateJob = null
         captureSourceModeJob?.cancel()
         captureSourceModeJob = null
+        audioProcessingModeJob?.cancel()
+        audioProcessingModeJob = null
         captureBinder = null
         if (captureBound) unbindService(captureConnection)
         captureBound = false

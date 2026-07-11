@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import androidx.test.core.app.ApplicationProvider
+import dev.akasha.core.model.AudioProcessingMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
@@ -23,6 +24,16 @@ import org.robolectric.shadows.ShadowToast
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class AudioCaptureServiceRobolectricTest {
+    @Test
+    fun `binder changes session audio processing mode without starting capture`() {
+        val service = Robolectric.buildService(AudioCaptureService::class.java).create().get()
+        val binder = service.onBind(null) as AudioCaptureService.CaptureBinder
+
+        binder.setAudioProcessingMode(AudioProcessingMode.Rnnoise)
+
+        assertEquals(AudioProcessingMode.Rnnoise, binder.audioProcessingMode.value)
+    }
+
     @Test
     fun `non foreground caller is rejected before service start`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()

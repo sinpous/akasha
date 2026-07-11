@@ -21,6 +21,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.widget.Toast
 import dev.akasha.core.model.AudioChunk
+import dev.akasha.core.model.AudioProcessingMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,7 @@ class AudioCaptureService : Service(), AudioManager.OnAudioFocusChangeListener {
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
     private val mutableSourceMode = MutableStateFlow(CaptureSourceMode.Microphone)
+    private val mutableAudioProcessingMode = MutableStateFlow(AudioProcessingMode.Auto)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val binder = CaptureBinder()
     private var source: AudioCaptureSource? = null
@@ -102,7 +104,7 @@ class AudioCaptureService : Service(), AudioManager.OnAudioFocusChangeListener {
             return
         }
         startForegroundFor(CaptureSourceMode.Microphone)
-        beginCapture(MicCaptureSource(this), CaptureSourceMode.Microphone)
+        beginCapture(newMicrophoneSource(), CaptureSourceMode.Microphone)
     }
 
     private fun beginCapture(captureSource: AudioCaptureSource, mode: CaptureSourceMode) {
@@ -157,7 +159,7 @@ class AudioCaptureService : Service(), AudioManager.OnAudioFocusChangeListener {
         }
         controller.start(fromForeground = true, permissionGranted = true)
         startForegroundFor(CaptureSourceMode.Microphone)
-        beginCapture(MicCaptureSource(this), CaptureSourceMode.Microphone)
+        beginCapture(newMicrophoneSource(), CaptureSourceMode.Microphone)
     }
 
     private fun handleCaptureFailure(mode: CaptureSourceMode, error: Throwable) {
@@ -208,7 +210,20 @@ class AudioCaptureService : Service(), AudioManager.OnAudioFocusChangeListener {
         }
         controller.start(fromForeground = true, permissionGranted = true)
         startForegroundFor(CaptureSourceMode.Microphone)
-        beginCapture(MicCaptureSource(this), CaptureSourceMode.Microphone)
+        beginCapture(newMicrophoneSource(), CaptureSourceMode.Microphone)
+    }
+
+    private fun newMicrophoneSource(): MicCaptureSource = MicCaptureSource(
+        context = this,
+        processingMode = mutableAudioProcessingMode.value,
+    )
+
+    private fun setAudioProcessingMode(mode: AudioProcessingMode) {
+        if (mutableAudioProcessingMode.value == mode) return
+        mutableAudioProcessingMode.value = mode
+        if (mutableSourceMode.value == CaptureSourceMode.Microphone && source != null) {
+            beginCapture(newMicrophoneSource(), CaptureSourceMode.Microphone)
+        }
     }
 
     private fun stopCapture(stopService: Boolean = true) {
@@ -312,9 +327,16 @@ class AudioCaptureService : Service(), AudioManager.OnAudioFocusChangeListener {
         val audio: SharedFlow<AudioChunk> get() = mutableAudio.asSharedFlow()
         val state get() = controller.state
         val sourceMode: StateFlow<CaptureSourceMode> get() = mutableSourceMode.asStateFlow()
+        val audioProcessingMode: StateFlow<AudioProcessingMode>
+            get() = mutableAudioProcessingMode.asStateFlow()
         val droppedChunks get() = source?.droppedChunks
         val effectState get() = source?.effectState
         val lowVolume get() = source?.lowVolume
+        val softwareApmDiagnostics get() = source?.softwareApmDiagnostics
+
+        fun setAudioProcessingMode(mode: AudioProcessingMode) {
+            this@AudioCaptureService.setAudioProcessingMode(mode)
+        }
     }
 
     companion object {

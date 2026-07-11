@@ -9,6 +9,16 @@
     <string name="translation_latency">Translation P50 / P95</string>
     <string name="dropped_frames">Dropped frames</string>
     <string name="aec_ns">AEC / NS</string>
+    <string name="audio_processing_mode">Audio processing A/B</string>
+    <string name="audio_processing_auto">Auto</string>
+    <string name="audio_processing_system">System</string>
+    <string name="audio_processing_rnnoise">RNNoise</string>
+    <string name="software_apm">Software denoising</string>
+    <string name="software_apm_frames">Processed / bypassed / failed</string>
+    <string name="software_apm_latency">Software denoising mean</string>
+    <string name="software_apm_rnnoise">RNNoise</string>
+    <string name="software_apm_bypassed">Bypassed</string>
+    <string name="software_apm_unavailable">Unavailable, bypassed</string>
     <string name="audio_route">Audio route</string>
     <string name="bluetooth_device">Bluetooth device</string>
     <string name="network_state">Network state</string>
@@ -17,5 +27,6 @@
     <string name="model_version">Model version</string>
     <string name="none">None</string>
     <string name="milliseconds">%1$d ms</string>
+    <string name="microseconds">%1$d us</string>
     <string name="no_samples">No samples</string>
 </resources>

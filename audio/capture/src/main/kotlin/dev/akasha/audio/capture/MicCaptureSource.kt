@@ -9,6 +9,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.SystemClock
 import dev.akasha.core.model.AudioChunk
+import dev.akasha.core.model.AudioProcessingMode
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -24,7 +25,8 @@ import kotlinx.coroutines.withContext
 class MicCaptureSource(
     context: Context,
     private val recordFactory: AudioRecordFactory = PlatformAudioRecordFactory(context),
-    private val effectSettings: AudioEffectSettings = AudioEffectSettings(),
+    private val processingMode: AudioProcessingMode = AudioProcessingMode.Auto,
+    private val effectSettings: AudioEffectSettings = processingMode.effectSettings(),
     softwareApm: SoftwareApm? = null,
 ) : AudioCaptureSource {
     private val queue = DroppingAudioQueue(QUEUE_CAPACITY)
@@ -33,7 +35,9 @@ class MicCaptureSource(
     private var record: AudioRecord? = null
     private var effectChain: AudioEffectChain? = null
     private val levelMonitor = MicrophoneLevelMonitor()
-    private val softwareApm = softwareApm ?: AdaptiveSoftwareApm(enabled = { needsSoftwareFallback(effectState.value) })
+    private val softwareApm = softwareApm ?: RnnoiseSoftwareApm(
+        enabled = { shouldUseSoftwareApm(processingMode, effectState.value) },
+    )
 
     override val audioSessionId: Int
         get() = record?.audioSessionId ?: AudioRecord.ERROR_BAD_VALUE
@@ -41,6 +45,8 @@ class MicCaptureSource(
     override val droppedChunks = queue.dropped
     override val effectState = MutableStateFlow(AudioEffectState())
     override val lowVolume = levelMonitor.lowVolume
+    override val softwareApmDiagnostics: SoftwareApmDiagnostics
+        get() = softwareApm.diagnostics
 
     override fun audioChunks(): Flow<AudioChunk> = flow {
         check(collecting.compareAndSet(false, true)) { "Only one capture collector is supported" }
@@ -52,6 +58,7 @@ class MicCaptureSource(
             effectChain = it
             effectState.value = it.state.value
         }
+        softwareApm.prepare()
         val resampler = LinearPcm16Resampler(sourceRate)
         try {
             audioRecord.startRecording()
@@ -104,6 +111,7 @@ class MicCaptureSource(
             audioRecord.release()
             record = null
             collecting.set(false)
+            softwareApm.close()
         }
     }
 
@@ -111,6 +119,7 @@ class MicCaptureSource(
         closed.set(true)
         effectChain?.close()
         runCatching { record?.stop() }
+        softwareApm.close()
     }
 
     private fun ShortArray.toLittleEndianBytes(): ByteArray = ByteArray(size * 2).also { bytes ->
@@ -125,10 +134,6 @@ class MicCaptureSource(
         const val QUEUE_CAPACITY = 2_000 / CHUNK_MILLIS
         const val QUEUE_POLL_MILLIS = 2L
 
-        fun needsSoftwareFallback(state: AudioEffectState): Boolean =
-            state.aec == AudioEffectStatus.UNSUPPORTED || state.aec == AudioEffectStatus.FAILED ||
-                state.noiseSuppressor == AudioEffectStatus.UNSUPPORTED || state.noiseSuppressor == AudioEffectStatus.FAILED
-
         fun negotiateSampleRate(factory: AudioRecordFactory): Int {
             if (factory.isSupported(LinearPcm16Resampler.TARGET_SAMPLE_RATE)) {
                 return LinearPcm16Resampler.TARGET_SAMPLE_RATE
@@ -139,6 +144,24 @@ class MicCaptureSource(
                 ?: throw AudioCaptureException("No supported microphone sample rate")
         }
     }
+}
+
+internal fun AudioProcessingMode.effectSettings(): AudioEffectSettings = when (this) {
+    AudioProcessingMode.Auto, AudioProcessingMode.System -> AudioEffectSettings()
+    AudioProcessingMode.Rnnoise -> AudioEffectSettings(
+        aecEnabled = false,
+        noiseSuppressorEnabled = false,
+        automaticGainEnabled = false,
+    )
+}
+
+internal fun shouldUseSoftwareApm(mode: AudioProcessingMode, state: AudioEffectState): Boolean = when (mode) {
+    AudioProcessingMode.Auto ->
+        state.aec == AudioEffectStatus.UNSUPPORTED || state.aec == AudioEffectStatus.FAILED ||
+            state.noiseSuppressor == AudioEffectStatus.UNSUPPORTED ||
+            state.noiseSuppressor == AudioEffectStatus.FAILED
+    AudioProcessingMode.System -> false
+    AudioProcessingMode.Rnnoise -> true
 }
 
 /** Factory seam for deterministic device and unit testing. */

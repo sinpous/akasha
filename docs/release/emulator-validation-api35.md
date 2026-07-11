@@ -58,6 +58,10 @@ Verified:
 - The previous SiliconFlow chat template returned HTTP 403 (`Model disabled`). The replacement `Qwen/Qwen2.5-7B-Instruct` was present in the account model list and returned standard final `content`; reasoning-only responses with blank final content are now rejected as structured provider failures so routing can fall back.
 - An opt-in API 35 live-provider test passed six concurrent Chat/ASR/TTS probe rounds, 20 in-flight cancellation rounds, 12 real chat completions, and 12 configured-provider `MainActivity` background/foreground and recreation rounds with the microphone foreground service active. The one-time credential file and encrypted profile credential were removed, and the crash buffer remained empty.
 - The final S37 minified Release APK completed a 1.17-second cold start with a 41.6 MiB PSS. It then survived 2,000 package-scoped random input events with an unchanged PID, no crash, ANR, or abnormal exit, and a stable 41.3 MiB PSS.
+- S19 now uses the official RNNoise `v0.2` full model and SpeexDSP `1.2.1`. The 16 kHz capture path is resampled to two native 48 kHz RNNoise frames and back; native load, initialization, and processing failures are fused to an original-PCM bypass instead of escaping the capture loop.
+- The API 35 native test passed three cases: 500 measured frames after warm-up averaged 0.404 ms, stationary-noise aggregate magnitude fell from 65,377,699 to 23, and 20 state create/destroy cycles completed without a native failure. All four release ABIs compiled and the RNNoise/SpeexDSP BSD licenses were present in the APK assets.
+- The diagnostics A/B control switched between Auto, System, and RNNoise. Twenty rapid System/RNNoise source rebuilds retained the same app PID with an empty crash buffer; System reported bypassed frames while RNNoise disabled platform AEC/NS and reported processed frames.
+- RNNoise state is now prepared before `AudioRecord.startRecording()`, so model initialization is excluded from realtime frame timing and cannot consume the first recorded frame. The final minified Release APK cold-started in 1.047 seconds and then ran 14,859 RNNoise frames through the concurrent full build with zero dropped or failed frames, a 0.663 ms mean, stable 36.6 MiB PSS, unchanged PID, and no crash or ANR.
 
 Build evidence:
 
@@ -108,5 +112,12 @@ Build evidence:
 - S37 Gradle-signed Release APK: v2 signed, SHA-256 `f197ee7402302ed99c34e417e4f9d846ec2e02e77fd2a4a31d930d9a3c395e4f`.
 - S37 Gradle-signed Release AAB: SHA-256 `3926945a3b4d0fb56ddbe10f791257443660c27573b3bb0e4402e367102afa40`.
 - Debug APK, Release APK, Release AAB, and source-tree credential scans passed; no one-time SiliconFlow credential or other supplied test secret remained.
+- `./gradlew :audio:capture:connectedDebugAndroidTest --max-workers=2`: 3 S19 native tests passed, covering processing latency, noise attenuation, invalid input, and repeated native lifecycle.
+- `./gradlew :feature:diagnostics:connectedDebugAndroidTest --max-workers=2`: 3 diagnostics tests passed, including the A/B segmented control.
+- Final S19 `./gradlew build :app:bundleRelease checkModuleBoundaries --max-workers=2`: 2137 tasks succeeded in 1m43s, including Debug/Release tests, Lint, R8, four-ABI native builds, signed APKs, and the signed Release AAB. The earlier non-incremental run succeeded in 2m45s.
+- S19 Debug APK: v2 signed, SHA-256 `af462b8cf8b4106b674a355aa5a689af0d46988c65f3b2e73fbe41b8896f1c13`.
+- S19 Gradle-signed Release APK: v2 signed, SHA-256 `c27430fc2b518e1efe3050244aad839f9b69385dbe91ef00a6115e24b18f145d`.
+- S19 Gradle-signed Release AAB: SHA-256 `4424caf90349ecb9dc5e9a1180a365098de332e5e087e6380a26786d0a4d3fea`.
+- Final APK, AAB, and source-tree credential scans passed; the supplied live-test credentials and VLESS URI are absent from source and release artifacts.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.
