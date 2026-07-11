@@ -556,7 +556,7 @@ private fun ProviderEditPage(
                         modifier = Modifier.weight(1f),
                         enabled = connection !is ConnectionState.Testing,
                         onClick = {
-                            validationError = validateEditor(state, allowedCleartextHosts)
+                            validationError = validateConnectionEditor(state, allowedCleartextHosts)
                             if (validationError == null) {
                                 val testState = state
                                 scope.launch {
@@ -1295,16 +1295,21 @@ private fun probeResultText(result: ProbeResult): String = when (result) {
     is ProbeResult.SchemaMismatch -> stringResource(R.string.probe_schema_mismatch)
 }
 
-internal fun validateEditor(editor: ProviderEditor, allowedCleartextHosts: Set<String>): Int? = when {
+internal fun validateConnectionEditor(editor: ProviderEditor, allowedCleartextHosts: Set<String>): Int? = when {
     editor.displayName.isBlank() -> R.string.provider_name_required
     BaseUrlValidator.validate(editor.baseUrl, allowedCleartextHosts) !is BaseUrlValidation.Valid -> R.string.invalid_base_url
     editor.kinds.isEmpty() -> R.string.capability_required
-    ProviderKind.CHAT in editor.kinds && editor.chatModel.isBlank() -> R.string.chat_model_required
-    ProviderKind.ASR in editor.kinds && editor.asrModel.isBlank() -> R.string.asr_model_required
-    ProviderKind.TTS in editor.kinds && editor.ttsModel.isBlank() -> R.string.tts_model_required
-    ProviderKind.TTS in editor.kinds && editor.ttsVoice.isBlank() -> R.string.tts_voice_required
     else -> null
 }
+
+internal fun validateEditor(editor: ProviderEditor, allowedCleartextHosts: Set<String>): Int? =
+    validateConnectionEditor(editor, allowedCleartextHosts) ?: when {
+        ProviderKind.CHAT in editor.kinds && editor.chatModel.isBlank() -> R.string.chat_model_required
+        ProviderKind.ASR in editor.kinds && editor.asrModel.isBlank() -> R.string.asr_model_required
+        ProviderKind.TTS in editor.kinds && editor.ttsModel.isBlank() -> R.string.tts_model_required
+        ProviderKind.TTS in editor.kinds && editor.ttsVoice.isBlank() -> R.string.tts_voice_required
+        else -> null
+    }
 
 private fun String?.orDefault(profiles: List<ProviderProfile>): String =
     this?.takeIf { selected -> profiles.any { it.uuid == selected } } ?: profiles.firstOrNull()?.uuid.orEmpty()

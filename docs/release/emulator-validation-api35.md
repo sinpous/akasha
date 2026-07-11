@@ -62,6 +62,9 @@ Verified:
 - The API 35 native test passed three cases: 500 measured frames after warm-up averaged 0.404 ms, stationary-noise aggregate magnitude fell from 65,377,699 to 23, and 20 state create/destroy cycles completed without a native failure. All four release ABIs compiled and the RNNoise/SpeexDSP BSD licenses were present in the APK assets.
 - The diagnostics A/B control switched between Auto, System, and RNNoise. Twenty rapid System/RNNoise source rebuilds retained the same app PID with an empty crash buffer; System reported bypassed frames while RNNoise disabled platform AEC/NS and reported processed frames.
 - RNNoise state is now prepared before `AudioRecord.startRecording()`, so model initialization is excluded from realtime frame timing and cannot consume the first recorded frame. The final minified Release APK cold-started in 1.047 seconds and then ran 14,859 RNNoise frames through the concurrent full build with zero dropped or failed frames, a 0.663 ms mean, stable 36.6 MiB PSS, unchanged PID, and no crash or ANR.
+- The S03 Ollama flow now permits connection testing before a model has been selected. A loopback `/v1/models` response populated `qwen2.5:7b`, the profile saved successfully, and the complete cold-start-to-save path stayed within the six-click acceptance limit.
+- Local and private cleartext Ollama endpoints now pass Android network security and can create an OpenAI-compatible client without an API key. Public HTTPS profiles still require an encrypted stored key, blank local credentials omit the `Authorization` header, and both provider probes and provider traffic reject redirects without following their targets.
+- The final S41 minified Release APK installed directly over existing app data and completed an 856 ms cold start. Five seconds later PID `29965` was alive, `MainActivity` remained resumed, the microphone foreground service was active, the crash buffer contained no record, and the package was not debuggable.
 
 Build evidence:
 
@@ -127,5 +130,11 @@ Build evidence:
 - S40 Gradle-signed Release APK: v2 signed, SHA-256 `baf614b81002422c852dc1905cf8f880b23fecf68c8876f63d9dc25f1c36f971`.
 - S40 Gradle-signed Release AAB: SHA-256 `95460be957994f77de3f339321be2a91a05b6477030146b9050dec0bf214d3cc`.
 - S40 Release APK/AAB credential scans passed.
+- `:feature:settings:connectedDebugAndroidTest` passed 8/8 S41 tests in 14.122 seconds. The complete Ollama model-discovery and save flow took 1.420 seconds; the disconnected public-provider flow took 1.191 seconds.
+- Final S41 `./gradlew build :app:bundleRelease checkModuleBoundaries --max-workers=2`: 2,138 tasks succeeded in 2m30s, including Debug/Release tests, Lint, R8, the Fake Provider coverage gate, four-ABI native builds, signed APKs, and the signed Release AAB.
+- S41 Debug APK: v2 signed, SHA-256 `f8af34b4a96a6764027f50eb8b662bdcfdc70bec6a4b46c04be9002e009fbc4e`.
+- S41 Gradle-signed Release APK: v2 signed, SHA-256 `ae25a03bc49873db961b11df5aa1535a765ed1f79afb332782595de6768fc2ba`.
+- S41 Gradle-signed Release AAB: SHA-256 `4bc13e20603480ed51bb8df2458eb7b77ca0ae387ace1a559890d5d85654cc61`.
+- S41 Release APK/AAB and source-tree credential scans passed.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

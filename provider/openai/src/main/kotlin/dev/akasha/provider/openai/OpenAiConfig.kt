@@ -19,7 +19,6 @@ data class OpenAiConfig(
 ) {
     init {
         require(id.isNotBlank())
-        require(apiKey.isNotBlank())
         require(timeoutMs > 0)
         baseUrl.toHttpUrl()
         require(extraHeaders.keys.none { it.equals("Authorization", ignoreCase = true) }) {

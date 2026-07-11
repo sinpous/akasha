@@ -14,6 +14,7 @@ dependencies {
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.mockwebserver)
     androidTestImplementation(libs.okhttp)
     debugImplementation(libs.compose.ui.test.manifest)
 }

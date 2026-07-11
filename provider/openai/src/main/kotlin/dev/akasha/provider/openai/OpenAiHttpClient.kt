@@ -26,6 +26,8 @@ class OpenAiHttpClient(
     networkGuard: NetworkGuard = NetworkGuard.Global,
 ) {
     private val client = baseClient.newBuilder().apply {
+        followRedirects(false)
+        followSslRedirects(false)
         if (config.certificatePins.isNotEmpty()) {
             certificatePinner(CertificatePinner.Builder().apply {
                 config.certificatePins.forEach { add(config.endpoint("").host, it) }
@@ -58,7 +60,7 @@ class OpenAiHttpClient(
         client.newWebSocket(authenticated(request), listener)
 
     private fun authenticated(request: Request): Request = request.newBuilder().apply {
-        header("Authorization", "Bearer ${config.apiKey}")
+        config.apiKey.takeIf(String::isNotBlank)?.let { header("Authorization", "Bearer $it") }
         config.extraHeaders.forEach { (name, value) -> header(name, value) }
     }.build()
 

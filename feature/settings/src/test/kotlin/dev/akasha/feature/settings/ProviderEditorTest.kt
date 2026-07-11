@@ -97,4 +97,16 @@ class ProviderEditorTest {
             ),
         )
     }
+
+    @Test
+    fun `connection validation permits model discovery before save validation`() {
+        val editor = ProviderEditor(
+            displayName = "Ollama",
+            baseUrl = "http://127.0.0.1:11434/v1",
+            kinds = setOf(ProviderKind.CHAT),
+        )
+
+        assertNull(validateConnectionEditor(editor, emptySet()))
+        assertEquals(R.string.chat_model_required, validateEditor(editor, emptySet()))
+    }
 }

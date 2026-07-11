@@ -41,7 +41,11 @@ class ProviderProbe(
     private val retryDelaysMs: List<Long> = DEFAULT_RETRY_DELAYS_MS,
     private val networkAvailable: () -> Boolean = { true },
 ) {
-    private val client = client.newBuilder().addInterceptor(NetworkGuard.Global).build()
+    private val client = client.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .addInterceptor(NetworkGuard.Global)
+        .build()
 
     init {
         require(retryDelaysMs.all { it >= 0 }) { "Probe retry delays must not be negative" }

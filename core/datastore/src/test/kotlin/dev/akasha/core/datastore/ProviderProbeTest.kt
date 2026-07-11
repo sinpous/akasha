@@ -131,6 +131,20 @@ class ProviderProbeTest {
     }
 
     @Test
+    fun `redirect is rejected without following its location`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(302)
+                .addHeader("Location", server.url("/redirected")),
+        )
+
+        val result = probe.probe(profile(ProviderKind.CHAT)) as ProbeResult.RequestRejected
+
+        assertEquals(302, result.statusCode)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `network timeout is structured result`() = runTest {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
 

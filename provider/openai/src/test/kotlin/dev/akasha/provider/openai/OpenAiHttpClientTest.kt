@@ -34,6 +34,18 @@ class OpenAiHttpClientTest {
     }
 
     @Test
+    fun `omits authorization for unauthenticated local provider`() = runTest {
+        server.enqueue(MockResponse().setBody("ok"))
+        OpenAiHttpClient(
+            config = OpenAiConfig("local", server.url("/v1/").toString(), ""),
+            baseClient = OkHttpClient(),
+            retryPolicy = RetryPolicy(emptyList()),
+        ).execute(::request).close()
+
+        assertEquals(null, server.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test
     fun `retries 429 with exact backoff sequence`() = runTest {
         server.enqueue(MockResponse().setResponseCode(429))
         server.enqueue(MockResponse().setResponseCode(429))
@@ -64,6 +76,21 @@ class OpenAiHttpClientTest {
         assertTrue(response.isSuccessful)
         response.close()
         assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `does not follow redirects outside configured endpoint`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(302)
+                .addHeader("Location", server.url("/redirected")),
+        )
+
+        val response = client().execute(::request)
+
+        assertEquals(302, response.code)
+        response.close()
+        assertEquals(1, server.requestCount)
     }
 
     @Test

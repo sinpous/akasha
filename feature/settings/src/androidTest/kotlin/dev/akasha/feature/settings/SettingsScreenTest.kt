@@ -20,9 +20,13 @@ import dev.akasha.core.model.LocalAsrModelState
 import dev.akasha.core.model.LocalTranslationModelState
 import dev.akasha.core.model.ProviderProfile
 import dev.akasha.core.model.RoutingPolicy
+import java.net.InetAddress
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -78,6 +82,51 @@ class SettingsScreenTest {
         }
 
         assertTrue(SystemClock.elapsedRealtime() - startedAtMs < 1_500)
+    }
+
+    @Test
+    fun ollamaSetupLoadsModelAndSavesWithinSixClicksFromMainScreen() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = FakeSettingsRepository()
+        val server = MockWebServer()
+        server.start(InetAddress.getByName("127.0.0.1"), 11_434)
+        try {
+            server.enqueue(MockResponse().setBody("""{"data":[{"id":"qwen2.5:7b"}]}"""))
+            compose.setContent {
+                MaterialTheme {
+                    SettingsScreen(repository, ProviderProbe(OkHttpClient(), EmptyKeyStore()))
+                }
+            }
+
+            var settingsClicks = 0
+            compose.onNodeWithContentDescription(context.getString(R.string.add_provider)).performClick()
+            settingsClicks++
+            compose.onNodeWithText(context.getString(R.string.template_custom)).performClick()
+            settingsClicks++
+            compose.onNodeWithText(context.getString(R.string.template_ollama)).performClick()
+            settingsClicks++
+            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(8)
+            compose.onNodeWithText(context.getString(R.string.test_connection)).performClick()
+            settingsClicks++
+
+            val connectedPrefix = context.resources.getString(R.string.status_connected_ms)
+                .substringBefore('%').trim()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText(connectedPrefix, substring = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText(context.getString(R.string.save)).performClick()
+            settingsClicks++
+            compose.waitUntil(timeoutMillis = 5_000) { repository.savedProfiles.size == 1 }
+
+            val saved = repository.savedProfiles.single()
+            assertEquals("http://127.0.0.1:11434/v1", saved.baseUrl)
+            assertEquals("qwen2.5:7b", saved.chatModel)
+            assertEquals("/v1/models", server.takeRequest(2, TimeUnit.SECONDS)?.path)
+            assertTrue("Flow required ${settingsClicks + 1} clicks", settingsClicks + 1 <= 6)
+        } finally {
+            server.shutdown()
+        }
     }
 
     @Test
@@ -195,6 +244,7 @@ class SettingsScreenTest {
 private class FakeSettingsRepository : SettingsRepository {
     private val profiles = MutableStateFlow<List<ProviderProfile>>(emptyList())
     private val policy = MutableStateFlow<RoutingPolicy?>(null)
+    val savedProfiles: List<ProviderProfile> get() = profiles.value
 
     override fun observeProfiles(): Flow<List<ProviderProfile>> = profiles
     override fun observeRoutingPolicy(): Flow<RoutingPolicy?> = policy
