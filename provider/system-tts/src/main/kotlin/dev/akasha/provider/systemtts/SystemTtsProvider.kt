@@ -32,12 +32,14 @@ class SystemTtsProvider(
         require(text.isNotBlank()) { "Text must not be blank" }
         val requestId = UUID.randomUUID().toString()
         var timestampMs = 0L
+        var actualSampleRate = sampleRate
         engine.synthesize(
             requestId = requestId,
             text = text,
             voice = voice,
             callback = object : SpeechCallback {
                 override fun onAudio(pcm: ByteArray, rate: Int) {
+                    actualSampleRate = rate
                     val completePcm = if (pcm.size % 2 == 0) pcm.copyOf() else pcm.copyOf(pcm.size - 1)
                     if (completePcm.isEmpty()) return
                     trySend(PcmChunk(completePcm, rate, timestampMs))
@@ -45,7 +47,7 @@ class SystemTtsProvider(
                 }
 
                 override fun onDone() {
-                    trySend(PcmChunk(ByteArray(0), sampleRate, timestampMs, isLast = true))
+                    trySend(PcmChunk(ByteArray(0), actualSampleRate, timestampMs, isLast = true))
                     close()
                 }
 

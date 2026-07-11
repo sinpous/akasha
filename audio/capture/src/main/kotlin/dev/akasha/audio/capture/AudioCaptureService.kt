@@ -54,6 +54,9 @@ class AudioCaptureService : Service(), AudioManager.OnAudioFocusChangeListener {
             ACTION_START -> startInternal(intent.getBooleanExtra(EXTRA_FROM_FOREGROUND, false))
             ACTION_PAUSE -> pauseInternal(PauseReason.User)
             ACTION_RESUME -> resumeInternal()
+            ACTION_REFRESH_NOTIFICATION -> updateNotification(
+                paused = controller.state.value is CaptureSessionState.Paused,
+            )
             ACTION_STOP -> stopCapture()
         }
         return START_NOT_STICKY
@@ -217,6 +220,7 @@ class AudioCaptureService : Service(), AudioManager.OnAudioFocusChangeListener {
         const val ACTION_START = "dev.akasha.audio.capture.START"
         const val ACTION_PAUSE = "dev.akasha.audio.capture.PAUSE"
         const val ACTION_RESUME = "dev.akasha.audio.capture.RESUME"
+        const val ACTION_REFRESH_NOTIFICATION = "dev.akasha.audio.capture.REFRESH_NOTIFICATION"
         const val ACTION_STOP = "dev.akasha.audio.capture.STOP"
         private const val EXTRA_FROM_FOREGROUND = "from_foreground"
         private const val CHANNEL_ID = "audio_capture"
@@ -235,6 +239,18 @@ class AudioCaptureService : Service(), AudioManager.OnAudioFocusChangeListener {
         /** Sends a pause action to an already running service. */
         fun pause(context: Context) {
             context.startService(Intent(context, AudioCaptureService::class.java).setAction(ACTION_PAUSE))
+        }
+
+        /** Resumes an existing foreground capture session. */
+        fun resume(context: Context) {
+            context.startService(Intent(context, AudioCaptureService::class.java).setAction(ACTION_RESUME))
+        }
+
+        /** Reposts the current foreground notification after notification permission changes. */
+        fun refreshNotification(context: Context) {
+            context.startService(
+                Intent(context, AudioCaptureService::class.java).setAction(ACTION_REFRESH_NOTIFICATION),
+            )
         }
 
         /** Stops capture and removes the foreground notification. */

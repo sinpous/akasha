@@ -1,8 +1,17 @@
 package dev.akasha.app
 
+import android.Manifest
 import android.os.Bundle
+import android.os.Build
 import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.os.IBinder
+import android.os.PowerManager
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,7 +37,20 @@ import dev.akasha.core.datastore.EncryptedApiKeyStore
 import dev.akasha.core.datastore.ProviderProbe
 import dev.akasha.core.database.RoomSessionSnapshotStore
 import dev.akasha.audio.route.LeAudioCapabilityDetector
+import dev.akasha.audio.route.AndroidCommunicationRoutePlatform
+import dev.akasha.audio.route.AudioRouteState
+import dev.akasha.audio.route.BluetoothRouteManager
+import dev.akasha.audio.route.RouteDiagnostics
+import dev.akasha.audio.route.RouteMode
+import dev.akasha.audio.route.RouteNotifier
 import dev.akasha.audio.capture.PlaybackCaptureSource
+import dev.akasha.audio.capture.AudioCaptureService
+import dev.akasha.audio.capture.CaptureSessionState
+import dev.akasha.audio.capture.AudioEffectState
+import dev.akasha.audio.player.AndroidAudioTrackBackend
+import dev.akasha.audio.player.AndroidPlaybackFocus
+import dev.akasha.audio.player.OutputMode
+import dev.akasha.audio.player.TtsPlaybackController
 import dev.akasha.feature.settings.SettingsScreen
 import dev.akasha.feature.diagnostics.DiagnosticsReporter
 import dev.akasha.feature.diagnostics.DiagnosticsScreen
@@ -37,8 +59,14 @@ import dev.akasha.feature.session.MicrophoneMode
 import dev.akasha.feature.session.SessionOutputMode
 import dev.akasha.feature.session.SessionScreen
 import dev.akasha.engine.pipeline.SessionUiState
+import dev.akasha.engine.pipeline.MtUiState
+import dev.akasha.core.model.VoiceSpec
+import dev.akasha.provider.systemtts.SystemTtsProvider
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
     private val apiKeyStore by lazy { EncryptedApiKeyStore.create(applicationContext) }
@@ -47,8 +75,53 @@ class MainActivity : ComponentActivity() {
     }
     private val providerProbe by lazy { ProviderProbe(OkHttpClient(), apiKeyStore) }
     private val sessionStore by lazy { RoomSessionSnapshotStore.create(applicationContext) }
+    private val sessionRuntime by lazy { AppSessionRuntime(applicationContext, settingsRepository, sessionStore) }
+    private val systemTts by lazy { SystemTtsProvider(applicationContext) }
+    private val playbackController by lazy {
+        TtsPlaybackController(
+            systemTts,
+            AndroidAudioTrackBackend(),
+            AndroidPlaybackFocus(applicationContext),
+        )
+    }
+    private val handledTranslations = mutableSetOf<String>()
     private val leAudioDetector by lazy { LeAudioCapabilityDetector(applicationContext) }
+    private val bluetoothRouteManager by lazy {
+        BluetoothRouteManager(
+            AndroidCommunicationRoutePlatform(applicationContext),
+            diagnostics = RouteDiagnostics { event ->
+                diagnosticsReporter.record("audio_route:${event.operation}:${event.reason}")
+            },
+            notifier = RouteNotifier {
+                runOnUiThread {
+                    Toast.makeText(this, "耳机麦克风不可用，已切回手机麦克风", Toast.LENGTH_LONG).show()
+                }
+            },
+        )
+    }
     private var meetingCaptureSource: PlaybackCaptureSource? = null
+    private val captureState = MutableStateFlow<CaptureSessionState>(CaptureSessionState.Idle)
+    private var captureStateJob: Job? = null
+    private var captureBinder: AudioCaptureService.CaptureBinder? = null
+    private var captureBound = false
+    private val captureConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            val binder = service as? AudioCaptureService.CaptureBinder ?: return
+            captureBinder = binder
+            captureBound = true
+            captureStateJob?.cancel()
+            captureStateJob = lifecycleScope.launch { binder.state.collect { captureState.value = it } }
+            sessionRuntime.attach(binder.audio)
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            captureBound = false
+            captureStateJob?.cancel()
+            captureStateJob = null
+            captureState.value = CaptureSessionState.Idle
+            captureBinder = null
+        }
+    }
     private val diagnosticsReporter by lazy {
         DiagnosticsReporter(java.io.File(filesDir, "diagnostics/events.log"))
     }
@@ -69,7 +142,47 @@ class MainActivity : ComponentActivity() {
                 Surface {
                     var settingsVisible by remember { mutableStateOf(false) }
                     var diagnosticsVisible by remember { mutableStateOf(false) }
+                    var diagnosticsSnapshot by remember { mutableStateOf(DiagnosticsSnapshot()) }
                     var microphone by remember { mutableStateOf(MicrophoneMode.Phone) }
+                    var pendingBluetoothMode by remember { mutableStateOf(MicrophoneMode.Headset) }
+                    val audioRouteState by bluetoothRouteManager.state.collectAsState()
+                    val activeCaptureState by captureState.collectAsState()
+                    val sessionState by sessionRuntime.state.collectAsState()
+                    val notificationPermission = rememberLauncherForActivityResult(
+                        ActivityResultContracts.RequestPermission(),
+                    ) { granted ->
+                        if (granted) AudioCaptureService.refreshNotification(this@MainActivity)
+                    }
+                    val microphonePermission = rememberLauncherForActivityResult(
+                        ActivityResultContracts.RequestPermission(),
+                    ) { granted ->
+                        if (granted) {
+                            AudioCaptureService.startCapture(this@MainActivity, fromForeground = true)
+                            bindCaptureService()
+                            if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        } else {
+                            Toast.makeText(
+                                this@MainActivity,
+                                dev.akasha.audio.capture.R.string.microphone_permission_required,
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }
+                    val bluetoothPermission = rememberLauncherForActivityResult(
+                        ActivityResultContracts.RequestPermission(),
+                    ) { granted ->
+                        if (granted) {
+                            microphone = pendingBluetoothMode
+                            bluetoothRouteManager.select(RouteMode.HeadsetMic)
+                        } else {
+                            microphone = MicrophoneMode.Phone
+                            bluetoothRouteManager.select(RouteMode.PhoneMic)
+                        }
+                    }
                     val projectionManager = remember { getSystemService(MediaProjectionManager::class.java) }
                     val meetingLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
                         val data = result.data
@@ -95,10 +208,53 @@ class MainActivity : ComponentActivity() {
                     var showPrivacyNotice by remember {
                         mutableStateOf(!privacyPrefs.getBoolean("third_party_notice_acknowledged", false))
                     }
+                    LaunchedEffect(showPrivacyNotice) {
+                        if (!showPrivacyNotice && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                        } else if (!showPrivacyNotice && activeCaptureState == CaptureSessionState.Idle) {
+                            AudioCaptureService.startCapture(this@MainActivity, fromForeground = true)
+                            if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                    }
+                    LaunchedEffect(audioRouteState) {
+                        when (audioRouteState) {
+                            AudioRouteState.PhoneMic, is AudioRouteState.Fallback -> microphone = MicrophoneMode.Phone
+                            is AudioRouteState.HeadsetMicActive -> if (microphone == MicrophoneMode.Phone) {
+                                microphone = MicrophoneMode.Headset
+                            }
+                            is AudioRouteState.HeadsetMicRequested, is AudioRouteState.Paused -> Unit
+                        }
+                    }
+                    LaunchedEffect(diagnosticsVisible, audioRouteState) {
+                        while (diagnosticsVisible) {
+                            val effects = captureBinder?.effectState?.value ?: AudioEffectState()
+                            val routeName = when (audioRouteState) {
+                                AudioRouteState.PhoneMic -> "Phone microphone"
+                                is AudioRouteState.HeadsetMicRequested -> "Switching to headset"
+                                is AudioRouteState.HeadsetMicActive -> "Headset microphone"
+                                is AudioRouteState.Fallback -> "Phone microphone (fallback)"
+                                is AudioRouteState.Paused -> "Paused"
+                            }
+                            diagnosticsSnapshot = DiagnosticsSnapshot(
+                                droppedFrames = captureBinder?.droppedChunks?.value ?: 0,
+                                aecState = effects.aec.name,
+                                noiseSuppressionState = effects.noiseSuppressor.name,
+                                route = routeName,
+                                bluetoothDevice = (audioRouteState as? AudioRouteState.HeadsetMicActive)?.deviceName,
+                                thermalState = thermalStateLabel(),
+                                modelVersion = sessionState.route?.asr?.name ?: "Not configured",
+                            )
+                            delay(1_000)
+                        }
+                    }
                     if (diagnosticsVisible) {
                         BackHandler { diagnosticsVisible = false }
                         DiagnosticsScreen(
-                            snapshot = DiagnosticsSnapshot(),
+                            snapshot = diagnosticsSnapshot,
                             onBack = { diagnosticsVisible = false },
                             onExport = {
                                 pendingExport = diagnosticsReporter.export()
@@ -125,22 +281,50 @@ class MainActivity : ComponentActivity() {
                         )
                     } else {
                         var output by remember { mutableStateOf(SessionOutputMode.SubtitleOnly) }
-                        var paused by remember { mutableStateOf(false) }
+                        LaunchedEffect(output, sessionState.utterances) {
+                            playbackController.setMode(output.toPlaybackMode())
+                            sessionState.utterances
+                                .filter { it.mtState == MtUiState.Final && !it.utterance.translatedText.isNullOrBlank() }
+                                .forEach { item ->
+                                    if (handledTranslations.add(item.utterance.id) && output != SessionOutputMode.SubtitleOnly) {
+                                        playbackController.speak(
+                                            checkNotNull(item.utterance.translatedText),
+                                            DEFAULT_ENGLISH_VOICE,
+                                        )
+                                    }
+                                }
+                        }
                         SessionScreen(
-                            state = SessionUiState(),
+                            state = sessionState,
                             microphoneMode = microphone,
                             outputMode = output,
-                            paused = paused,
+                            paused = activeCaptureState is CaptureSessionState.Paused,
                             onMicrophoneMode = {
                                 if (it == MicrophoneMode.Meeting) {
+                                    bluetoothRouteManager.select(RouteMode.PhoneMic)
                                     meetingLauncher.launch(projectionManager.createScreenCaptureIntent())
+                                } else if (it == MicrophoneMode.Phone) {
+                                    if (microphone == MicrophoneMode.Meeting) meetingCaptureSource?.close()
+                                    bluetoothRouteManager.select(RouteMode.PhoneMic)
+                                    microphone = MicrophoneMode.Phone
                                 } else {
                                     if (microphone == MicrophoneMode.Meeting) meetingCaptureSource?.close()
-                                    microphone = it
+                                    pendingBluetoothMode = it
+                                    if (Build.VERSION.SDK_INT >= 31 &&
+                                        checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                                    } else {
+                                        microphone = it
+                                        bluetoothRouteManager.select(RouteMode.HeadsetMic)
+                                    }
                                 }
                             },
                             onOutputMode = { output = it },
-                            onPaused = { paused = it },
+                            onPaused = { paused ->
+                                if (paused) AudioCaptureService.pause(this@MainActivity)
+                                else AudioCaptureService.resume(this@MainActivity)
+                            },
                             onClarify = { _, _ -> Unit },
                             onSettings = { settingsVisible = true },
                             onDiagnostics = {
@@ -167,5 +351,61 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            bindCaptureService()
+        }
+    }
+
+    private fun bindCaptureService() {
+        if (captureBound) return
+        captureBound = bindService(
+            Intent(this, AudioCaptureService::class.java),
+            captureConnection,
+            Context.BIND_AUTO_CREATE,
+        )
+    }
+
+    override fun onStop() {
+        captureStateJob?.cancel()
+        captureStateJob = null
+        captureBinder = null
+        if (captureBound) unbindService(captureConnection)
+        captureBound = false
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        sessionRuntime.close()
+        bluetoothRouteManager.close()
+        playbackController.close()
+        systemTts.close()
+        super.onDestroy()
+    }
+
+    private fun SessionOutputMode.toPlaybackMode(): OutputMode = when (this) {
+        SessionOutputMode.SubtitleOnly -> OutputMode.SubtitleOnly
+        SessionOutputMode.TtsWithDuck -> OutputMode.TtsWithDuck
+        SessionOutputMode.TtsWithPause -> OutputMode.TtsWithPause
+    }
+
+    private fun thermalStateLabel(): String = when (
+        getSystemService(PowerManager::class.java).currentThermalStatus
+    ) {
+        PowerManager.THERMAL_STATUS_NONE -> "None"
+        PowerManager.THERMAL_STATUS_LIGHT -> "Light"
+        PowerManager.THERMAL_STATUS_MODERATE -> "Moderate"
+        PowerManager.THERMAL_STATUS_SEVERE -> "Severe"
+        PowerManager.THERMAL_STATUS_CRITICAL -> "Critical"
+        PowerManager.THERMAL_STATUS_EMERGENCY -> "Emergency"
+        PowerManager.THERMAL_STATUS_SHUTDOWN -> "Shutdown"
+        else -> "Unknown"
+    }
+
+    private companion object {
+        val DEFAULT_ENGLISH_VOICE = VoiceSpec("system-en", "System English", "en-US")
     }
 }

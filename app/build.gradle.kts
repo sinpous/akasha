@@ -52,13 +52,21 @@ kotlin {
 
 dependencies {
     implementation(project(":audio:capture"))
+    implementation(project(":audio:player"))
     implementation(project(":audio:route"))
+    implementation(project(":audio:vad"))
     implementation(project(":core:datastore"))
     implementation(project(":core:common"))
     implementation(project(":core:database"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:diagnostics"))
     implementation(project(":feature:session"))
+    implementation(project(":engine:pipeline"))
+    implementation(project(":engine:translation"))
+    implementation(project(":engine:explanation"))
+    implementation(project(":provider:openai"))
+    implementation(project(":provider:local-asr"))
+    implementation(project(":provider:system-tts"))
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
     implementation(libs.compose.ui)
@@ -67,4 +75,10 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.profileinstaller)
     debugImplementation(libs.compose.ui.tooling)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.junit.jupiter)
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
 }

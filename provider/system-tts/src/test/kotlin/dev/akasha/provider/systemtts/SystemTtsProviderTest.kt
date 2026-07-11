@@ -11,13 +11,14 @@ class SystemTtsProviderTest {
     @Test
     fun `bridges platform audio callbacks and marks final chunk`() = runTest {
         val engine = FakeEngine()
-        val provider = SystemTtsProvider(engine, sampleRate = 16_000)
+        val provider = SystemTtsProvider(engine)
 
         val chunks = provider.synthesize("hello", VOICE).toList()
 
         assertEquals(2, chunks.size)
         assertArrayEquals(byteArrayOf(1, 0, 2, 0), chunks[0].pcm)
         assertEquals(16_000, chunks[0].sampleRate)
+        assertEquals(16_000, chunks[1].sampleRate)
         assertEquals(true, chunks[1].isLast)
         assertEquals("hello", engine.text)
     }

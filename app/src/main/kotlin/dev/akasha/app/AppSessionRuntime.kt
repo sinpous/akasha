@@ -1,0 +1,250 @@
+package dev.akasha.app
+
+import android.content.Context
+import android.os.BatteryManager
+import android.os.PowerManager
+import dev.akasha.audio.vad.SherpaSileroVadScorer
+import dev.akasha.audio.vad.VadPipeline
+import dev.akasha.audio.vad.VadScorer
+import dev.akasha.core.database.RoomExplanationSummaryStore
+import dev.akasha.core.database.SessionSnapshotStore
+import dev.akasha.core.datastore.SettingsRepository
+import dev.akasha.core.model.AudioChunk
+import dev.akasha.core.model.ProviderKind
+import dev.akasha.core.model.ProviderProfile
+import dev.akasha.core.model.RoutingPolicy
+import dev.akasha.engine.explanation.ExplanationAgent
+import dev.akasha.engine.explanation.ExplanationEvent
+import dev.akasha.engine.explanation.ExplanationRequest
+import dev.akasha.engine.pipeline.AgentTranslationRouter
+import dev.akasha.engine.pipeline.AsrRoute
+import dev.akasha.engine.pipeline.AsrRouteResolver
+import dev.akasha.engine.pipeline.DeviceStatus
+import dev.akasha.engine.pipeline.ExplanationRouter
+import dev.akasha.engine.pipeline.MachineRoute
+import dev.akasha.engine.pipeline.NetworkQuality
+import dev.akasha.engine.pipeline.SessionOrchestrator
+import dev.akasha.engine.pipeline.SessionUiState
+import dev.akasha.engine.translation.TranslationAgent
+import dev.akasha.engine.translation.TranslationBackend
+import dev.akasha.engine.translation.TranslationPrompt
+import dev.akasha.provider.api.AsrEvent
+import dev.akasha.provider.api.AsrOptions
+import dev.akasha.provider.api.AsrProvider
+import dev.akasha.provider.openai.OpenAiAsrProvider
+import dev.akasha.provider.openai.OpenAiConfig
+import dev.akasha.provider.openai.OpenAiLlmProvider
+import dev.akasha.provider.localasr.LocalAsrProvider
+import java.io.Closeable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+
+/** Builds the live provider graph from persisted settings and feeds captured audio into it. */
+class AppSessionRuntime(
+    context: Context,
+    private val settings: SettingsRepository,
+    private val snapshots: SessionSnapshotStore,
+) : Closeable {
+    private val appContext = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val explanationMemory = RoomExplanationSummaryStore.create(appContext)
+    private val mutableState = MutableStateFlow(SessionUiState())
+    val state: StateFlow<SessionUiState> = mutableState.asStateFlow()
+    private var graphJob: Job? = null
+    private var orchestrator: SessionOrchestrator? = null
+    private var stateJob: Job? = null
+    private var resources: RuntimeResources? = null
+
+    fun attach(audio: Flow<AudioChunk>) {
+        graphJob?.cancel()
+        graphJob = scope.launch {
+            combine(settings.observeProfiles(), settings.observeRoutingPolicy()) { profiles, policy -> profiles to policy }
+                .collect { (profiles, policy) -> rebuild(audio, profiles, policy) }
+        }
+    }
+
+    override fun close() {
+        graphJob?.cancel()
+        closeGraph()
+        scope.cancel()
+    }
+
+    private fun rebuild(audio: Flow<AudioChunk>, profiles: List<ProviderProfile>, policy: RoutingPolicy?) {
+        closeGraph()
+        if (policy == null) {
+            mutableState.value = SessionUiState()
+            return
+        }
+        val enabled = profiles.filter(ProviderProfile::enabled).associateBy(ProviderProfile::uuid)
+        val asrProfile = enabled[policy.asrPrimary]?.takeIf { ProviderKind.ASR in it.kinds }
+        val chatProfiles = (listOf(policy.chatPrimary) + policy.chatFallback)
+            .distinct().mapNotNull(enabled::get).filter { ProviderKind.CHAT in it.kinds }
+        val built = RuntimeResources(
+            asr = asrProfile?.toAsrProvider(),
+            llms = chatProfiles.mapNotNull(::toLlmProvider),
+            localAsr = if (policy.asrFallbackToLocal) LocalAsrProvider.create(appContext) else null,
+        )
+        resources = built
+
+        val cloudTranslation = TranslationAgent(
+            built.llms.map { TranslationBackend(it.provider, it.model) },
+            TranslationPrompt.fromAssets(appContext),
+        )
+        val offlineTranslation = TranslationAgent(emptyList(), TranslationPrompt.fromAssets(appContext))
+        val explanationAgent = built.llms.firstOrNull()?.let { backend ->
+            ExplanationAgent(
+                backend.provider,
+                backend.model,
+                explanationMemory,
+                ExplanationAgent.promptFromAssets(appContext),
+            )
+        }
+        built.explanation = explanationAgent
+        val explanationRouter = CloudExplanationRouter(explanationAgent)
+        val policyFlow = MutableStateFlow(policy)
+        val localReady = MutableStateFlow(false)
+        built.localAsr?.let { provider ->
+            built.localWarmUp = scope.launch {
+                if (provider.warmUp().isSuccess) localReady.value = true
+            }
+        }
+        val segmentedAsr = built.asr?.let { provider ->
+            SegmentingAsrProvider({ SherpaSileroVadScorer(appContext) }, provider)
+        }
+        built.segmentedAsr = segmentedAsr
+        val runtime = SessionOrchestrator(
+            audio = audio,
+            policy = policyFlow,
+            deviceStatus = MutableStateFlow(DeviceStatus.Ready),
+            network = MutableStateFlow(currentNetworkQuality()),
+            localModelReady = localReady,
+            batteryPercent = MutableStateFlow(currentBatteryPercent()),
+            thermalThrottling = MutableStateFlow(currentThermalThrottling()),
+            asrResolver = AsrRouteResolver { route ->
+                when (route) {
+                    AsrRoute.Cloud, AsrRoute.CloudDegradedPartial -> segmentedAsr
+                    AsrRoute.Local -> built.localAsr
+                    AsrRoute.Stop -> null
+                }
+            },
+            translationRouter = AgentTranslationRouter(cloudTranslation, offlineTranslation),
+            explanationRouter = explanationRouter,
+            snapshots = snapshots,
+        )
+        orchestrator = runtime
+        stateJob = scope.launch { runtime.state.collect { mutableState.value = it } }
+    }
+
+    private fun closeGraph() {
+        stateJob?.cancel()
+        stateJob = null
+        orchestrator?.close()
+        orchestrator = null
+        resources?.close()
+        resources = null
+    }
+
+    private fun ProviderProfile.toConfig(): OpenAiConfig? {
+        val key = settings.getApiKey(apiKeyRef)?.takeIf(String::isNotBlank) ?: return null
+        return runCatching {
+            OpenAiConfig(
+                id = uuid,
+                baseUrl = baseUrl,
+                apiKey = key,
+                chatModel = chatModel,
+                asrModel = asrModel,
+                ttsModel = ttsModel,
+                ttsVoice = ttsVoice,
+                extraHeaders = extraHeaders,
+                timeoutMs = timeoutMs,
+            )
+        }.getOrNull()
+    }
+
+    private fun ProviderProfile.toAsrProvider(): OpenAiAsrProvider? =
+        toConfig()?.let { OpenAiAsrProvider(uuid, it) }
+
+    private fun toLlmProvider(profile: ProviderProfile): LlmBackend? {
+        val config = profile.toConfig() ?: return null
+        val model = profile.chatModel?.takeIf(String::isNotBlank) ?: return null
+        return LlmBackend(OpenAiLlmProvider(profile.uuid, config), model)
+    }
+
+    private fun currentNetworkQuality(): NetworkQuality {
+        val manager = appContext.getSystemService(android.net.ConnectivityManager::class.java)
+        val network = manager.activeNetwork ?: return NetworkQuality.Offline
+        val capabilities = manager.getNetworkCapabilities(network) ?: return NetworkQuality.Offline
+        return if (capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+            NetworkQuality.Good
+        } else NetworkQuality.Weak
+    }
+
+    private fun currentBatteryPercent(): Int =
+        appContext.getSystemService(BatteryManager::class.java)
+            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+
+    private fun currentThermalThrottling(): Boolean =
+        appContext.getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+
+    private data class LlmBackend(val provider: OpenAiLlmProvider, val model: String)
+
+    private class RuntimeResources(
+        val asr: OpenAiAsrProvider?,
+        val llms: List<LlmBackend>,
+        val localAsr: LocalAsrProvider?,
+    ) : Closeable {
+        var segmentedAsr: SegmentingAsrProvider? = null
+        var explanation: ExplanationAgent? = null
+        var localWarmUp: Job? = null
+
+        override fun close() {
+            localWarmUp?.cancel()
+            explanation?.close()
+            segmentedAsr?.close()
+            if (segmentedAsr == null) asr?.close()
+            llms.forEach { it.provider.close() }
+            localAsr?.close()
+        }
+    }
+}
+
+private class CloudExplanationRouter(
+    private val agent: ExplanationAgent?,
+) : ExplanationRouter {
+    override val events: Flow<ExplanationEvent> = agent?.events ?: emptyFlow()
+
+    override fun submit(route: MachineRoute, request: ExplanationRequest): Boolean =
+        route == MachineRoute.Cloud && agent?.submit(request) == true
+}
+
+/** Adapts continuous microphone input to the segment-at-a-time multipart cloud ASR contract. */
+internal class SegmentingAsrProvider(
+    private val scorerFactory: () -> VadScorer,
+    private val delegate: AsrProvider,
+) : AsrProvider {
+    override val id: String = delegate.id
+    override val isOnline: Boolean = delegate.isOnline
+
+    override fun transcribe(audio: Flow<AudioChunk>, options: AsrOptions): Flow<AsrEvent> = channelFlow {
+        val outputs = VadPipeline(scorerFactory()).start(audio, this)
+        outputs.segments.collect { segment ->
+            val chunk = AudioChunk(segment.pcm, segment.startMs, sampleRate = 16_000, channels = 1)
+            delegate.transcribe(flowOf(chunk), options).collect { send(it) }
+        }
+    }
+
+    override suspend fun warmUp(): Result<Unit> = delegate.warmUp()
+    override fun close() = delegate.close()
+}

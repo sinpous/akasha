@@ -304,12 +304,11 @@ private fun SessionControls(
     meetingCaptureAvailable: Boolean,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LazyRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
                 item {
                     FilterChip(
                         selected = microphoneMode == MicrophoneMode.Phone,
@@ -342,7 +341,10 @@ private fun SessionControls(
                         leadingIcon = { Icon(Icons.Default.GraphicEq, null) },
                     )
                 }
-                item { OutputModeControl(outputMode, onOutputMode) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                OutputModeControl(outputMode, onOutputMode)
             }
             IconButton(
                 onClick = { onPaused(!paused) },
