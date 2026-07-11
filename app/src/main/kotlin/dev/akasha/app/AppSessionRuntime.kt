@@ -1,8 +1,6 @@
 package dev.akasha.app
 
 import android.content.Context
-import android.os.BatteryManager
-import android.os.PowerManager
 import dev.akasha.audio.vad.SherpaSileroVadScorer
 import dev.akasha.audio.vad.VadPipeline
 import dev.akasha.audio.vad.VadScorer
@@ -62,6 +60,8 @@ class AppSessionRuntime(
     private val explanationMemory = RoomExplanationSummaryStore.create(appContext)
     private val mutableState = MutableStateFlow(SessionUiState())
     val state: StateFlow<SessionUiState> = mutableState.asStateFlow()
+    private val mutableDiagnostics = MutableStateFlow(AppRuntimeDiagnostics())
+    internal val diagnostics: StateFlow<AppRuntimeDiagnostics> = mutableDiagnostics.asStateFlow()
     private var graphJob: Job? = null
     private var orchestrator: SessionOrchestrator? = null
     private var stateJob: Job? = null
@@ -85,6 +85,7 @@ class AppSessionRuntime(
         closeGraph()
         if (policy == null) {
             mutableState.value = SessionUiState()
+            mutableDiagnostics.value = AppRuntimeDiagnostics()
             return
         }
         val enabled = profiles.filter(ProviderProfile::enabled).associateBy(ProviderProfile::uuid)
@@ -95,8 +96,22 @@ class AppSessionRuntime(
             asr = asrProfile?.toAsrProvider(),
             llms = chatProfiles.mapNotNull(::toLlmProvider),
             localAsr = if (policy.asrFallbackToLocal) LocalAsrProvider.create(appContext) else null,
+            signals = AndroidRuntimeSignals(
+                appContext,
+                chatProfiles.firstOrNull()?.baseUrl ?: asrProfile?.baseUrl,
+            ),
         )
         resources = built
+        built.signalJob = scope.launch {
+            combine(
+                built.signals.network,
+                built.signals.networkRttMs,
+                built.signals.batteryPercent,
+                built.signals.thermalThrottling,
+            ) { network, rttMs, battery, thermal ->
+                AppRuntimeDiagnostics(network, rttMs, battery, thermal)
+            }.collect { mutableDiagnostics.value = it }
+        }
 
         val cloudTranslation = TranslationAgent(
             built.llms.map { TranslationBackend(it.provider, it.model) },
@@ -128,10 +143,10 @@ class AppSessionRuntime(
             audio = audio,
             policy = policyFlow,
             deviceStatus = MutableStateFlow(DeviceStatus.Ready),
-            network = MutableStateFlow(currentNetworkQuality()),
+            network = built.signals.network,
             localModelReady = localReady,
-            batteryPercent = MutableStateFlow(currentBatteryPercent()),
-            thermalThrottling = MutableStateFlow(currentThermalThrottling()),
+            batteryPercent = built.signals.batteryPercent,
+            thermalThrottling = built.signals.thermalThrottling,
             asrResolver = AsrRouteResolver { route ->
                 when (route) {
                     AsrRoute.Cloud, AsrRoute.CloudDegradedPartial -> segmentedAsr
@@ -182,43 +197,38 @@ class AppSessionRuntime(
         return LlmBackend(OpenAiLlmProvider(profile.uuid, config), model)
     }
 
-    private fun currentNetworkQuality(): NetworkQuality {
-        val manager = appContext.getSystemService(android.net.ConnectivityManager::class.java)
-        val network = manager.activeNetwork ?: return NetworkQuality.Offline
-        val capabilities = manager.getNetworkCapabilities(network) ?: return NetworkQuality.Offline
-        return if (capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-            NetworkQuality.Good
-        } else NetworkQuality.Weak
-    }
-
-    private fun currentBatteryPercent(): Int =
-        appContext.getSystemService(BatteryManager::class.java)
-            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
-
-    private fun currentThermalThrottling(): Boolean =
-        appContext.getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
-
     private data class LlmBackend(val provider: OpenAiLlmProvider, val model: String)
 
     private class RuntimeResources(
         val asr: OpenAiAsrProvider?,
         val llms: List<LlmBackend>,
         val localAsr: LocalAsrProvider?,
+        val signals: AndroidRuntimeSignals,
     ) : Closeable {
         var segmentedAsr: SegmentingAsrProvider? = null
         var explanation: ExplanationAgent? = null
         var localWarmUp: Job? = null
+        var signalJob: Job? = null
 
         override fun close() {
+            signalJob?.cancel()
             localWarmUp?.cancel()
             explanation?.close()
             segmentedAsr?.close()
             if (segmentedAsr == null) asr?.close()
             llms.forEach { it.provider.close() }
             localAsr?.close()
+            signals.close()
         }
     }
 }
+
+internal data class AppRuntimeDiagnostics(
+    val networkQuality: NetworkQuality = NetworkQuality.Offline,
+    val networkRttMs: Long? = null,
+    val batteryPercent: Int = 100,
+    val thermalThrottling: Boolean = false,
+)
 
 private class CloudExplanationRouter(
     private val agent: ExplanationAgent?,

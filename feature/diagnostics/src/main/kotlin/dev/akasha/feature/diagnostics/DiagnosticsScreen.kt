@@ -40,6 +40,7 @@ fun DiagnosticsScreen(
         "AEC / NS" to "${snapshot.aecState} / ${snapshot.noiseSuppressionState}",
         "Audio route" to snapshot.route,
         "Bluetooth device" to (snapshot.bluetoothDevice ?: "None"),
+        "Network state" to snapshot.networkState,
         "Network RTT" to snapshot.networkRttMs.ms(),
         "Thermal state" to snapshot.thermalState,
         "Model version" to snapshot.modelVersion,

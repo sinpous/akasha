@@ -162,6 +162,7 @@ class MainActivity : ComponentActivity() {
                     val activeCaptureState by captureState.collectAsState()
                     val activeCaptureSource by captureSourceMode.collectAsState()
                     val sessionState by sessionRuntime.state.collectAsState()
+                    val runtimeDiagnostics by sessionRuntime.diagnostics.collectAsState()
                     val notificationPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
                     ) { granted ->
@@ -281,7 +282,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
-                    LaunchedEffect(diagnosticsVisible, audioRouteState) {
+                    LaunchedEffect(diagnosticsVisible, audioRouteState, runtimeDiagnostics) {
                         while (diagnosticsVisible) {
                             val effects = captureBinder?.effectState?.value ?: AudioEffectState()
                             val routeName = when (audioRouteState) {
@@ -297,6 +298,8 @@ class MainActivity : ComponentActivity() {
                                 noiseSuppressionState = effects.noiseSuppressor.name,
                                 route = routeName,
                                 bluetoothDevice = (audioRouteState as? AudioRouteState.HeadsetMicActive)?.deviceName,
+                                networkState = runtimeDiagnostics.networkQuality.name,
+                                networkRttMs = runtimeDiagnostics.networkRttMs,
                                 thermalState = thermalStateLabel(),
                                 modelVersion = sessionState.route?.asr?.name ?: "Not configured",
                             )

@@ -25,6 +25,7 @@ Verified:
 - During projection, AudioFlinger reports an active 16 kHz `AUDIO_SOURCE_REMOTE_SUBMIX` record thread owned by Akasha.
 - Fifteen seconds of uncapturable playback silence stops MediaProjection, switches the service and UI back to the phone microphone, and leaves the process alive with an empty crash buffer.
 - The final minified, test-signed Release APK cold-starts with the activity resumed and microphone foreground service active; it is not debuggable and produces no startup crash.
+- With an HTTPS probe profile active, diagnostics reported `Weak / 1097 ms`; airplane mode changed it to `Offline / No samples` within two seconds, and restoring connectivity triggered an immediate probe reporting `Good / 338 ms` within four seconds. The PID remained stable and the crash buffer stayed empty.
 
 Build evidence:
 

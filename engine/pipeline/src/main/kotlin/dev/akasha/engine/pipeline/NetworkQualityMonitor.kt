@@ -33,9 +33,11 @@ class NetworkQualityMonitor(
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val tracker = NetworkQualityTracker(initial, alpha)
     private val mutableQuality = MutableStateFlow(initial)
-    @Volatile private var connected = true
+    private val mutableRttMs = MutableStateFlow<Long?>(null)
+    @Volatile private var connected = initial != NetworkQuality.Offline
 
     override val quality: StateFlow<NetworkQuality> = mutableQuality.asStateFlow()
+    val rttMs: StateFlow<Long?> = mutableRttMs.asStateFlow()
 
     init {
         require(intervalMs > 0 && alpha in 0.0..1.0)
@@ -49,14 +51,21 @@ class NetworkQualityMonitor(
 
     /** Connectivity callbacks bypass RTT debounce so hard disconnects fail over immediately. */
     fun setConnected(value: Boolean) {
+        val changed = connected != value
         connected = value
-        if (!value) mutableQuality.value = tracker.disconnected()
+        if (!value) {
+            mutableRttMs.value = null
+            mutableQuality.value = tracker.disconnected()
+        } else if (changed) {
+            scope.launch { probe.sampleMs()?.let(::onRttSample) }
+        }
     }
 
     fun onRttSample(rttMs: Long) {
         require(rttMs >= 0)
         if (!connected) return
         mutableQuality.value = tracker.sample(rttMs)
+        mutableRttMs.value = tracker.smoothedRttMs
     }
 
     val smoothedRttMs: Long? get() = tracker.smoothedRttMs
@@ -75,6 +84,7 @@ class NetworkQualityTracker(initial: NetworkQuality, private val alpha: Double =
 
     fun disconnected(): NetworkQuality {
         current = NetworkQuality.Offline
+        ema = null
         candidate = null
         candidateCount = 0
         return current
@@ -83,6 +93,12 @@ class NetworkQualityTracker(initial: NetworkQuality, private val alpha: Double =
     fun sample(rttMs: Long): NetworkQuality {
         ema = ema?.let { previous -> alpha * rttMs + (1.0 - alpha) * previous } ?: rttMs.toDouble()
         val observed = if (checkNotNull(ema) > WEAK_RTT_MS) NetworkQuality.Weak else NetworkQuality.Good
+        if (current == NetworkQuality.Offline) {
+            current = observed
+            candidate = null
+            candidateCount = 0
+            return current
+        }
         if (observed == current) {
             candidate = null
             candidateCount = 0

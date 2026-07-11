@@ -11,6 +11,7 @@ data class DiagnosticsSnapshot(
     val noiseSuppressionState: String = "Unknown",
     val route: String = "Phone speaker",
     val bluetoothDevice: String? = null,
+    val networkState: String = "Unknown",
     val networkRttMs: Long? = null,
     val thermalState: String = "Normal",
     val modelVersion: String = "Not loaded",

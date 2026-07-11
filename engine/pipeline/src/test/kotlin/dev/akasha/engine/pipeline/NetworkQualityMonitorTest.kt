@@ -33,6 +33,16 @@ class NetworkQualityMonitorTest {
     }
 
     @Test
+    fun `reconnect classification does not reuse stale rtt`() {
+        val tracker = NetworkQualityTracker(NetworkQuality.Good, alpha = 0.3)
+        tracker.sample(100)
+        tracker.disconnected()
+
+        assertEquals(NetworkQuality.Weak, tracker.sample(1_200))
+        assertEquals(1_200, tracker.smoothedRttMs)
+    }
+
+    @Test
     fun `hard disconnect is immediate`() = runTest {
         val monitor = NetworkQualityMonitor(
             probe = RttProbe { 100 },
@@ -41,6 +51,7 @@ class NetworkQualityMonitorTest {
         )
         monitor.setConnected(false)
         assertEquals(NetworkQuality.Offline, monitor.quality.value)
+        assertEquals(null, monitor.rttMs.value)
         monitor.close()
     }
 
@@ -60,6 +71,27 @@ class NetworkQualityMonitorTest {
         advanceTimeBy(1)
         runCurrent()
         assertEquals(2, calls)
+        monitor.close()
+    }
+
+    @Test
+    fun `successful reconnect probes immediately and leaves offline state`() = runTest {
+        var calls = 0
+        val monitor = NetworkQualityMonitor(
+            probe = RttProbe { calls++; 120 },
+            initial = NetworkQuality.Offline,
+            intervalMs = 15_000,
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        runCurrent()
+        assertEquals(0, calls)
+
+        monitor.setConnected(true)
+        runCurrent()
+
+        assertEquals(1, calls)
+        assertEquals(NetworkQuality.Good, monitor.quality.value)
+        assertEquals(120, monitor.rttMs.value)
         monitor.close()
     }
 }
