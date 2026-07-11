@@ -5,7 +5,9 @@ import dev.akasha.core.model.VoiceSpec
 import dev.akasha.provider.api.TtsCapability
 import dev.akasha.provider.api.TtsProvider
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class TtsPlaybackControllerTest {
     @Test
     fun `subtitle only is default and never requests focus`() = runTest {
@@ -39,6 +42,20 @@ class TtsPlaybackControllerTest {
         advanceUntilIdle()
         assertEquals(listOf(FocusMode.Duck), focus.requests)
         assertEquals(1, focus.abandons)
+        controller.close()
+    }
+
+    @Test
+    fun `forced request speaks with duck focus while subtitle only`() = runTest {
+        val focus = FakeFocus()
+        val backend = FakeBackend(autoComplete = true)
+        val controller = TtsPlaybackController(FakeProvider(), backend, focus, StandardTestDispatcher(testScheduler))
+
+        controller.speak("clarify", VOICE, force = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf(FocusMode.Duck), focus.requests)
+        assertEquals(listOf("clarify"), backend.started.map(::decode))
         controller.close()
     }
 
@@ -85,6 +102,75 @@ class TtsPlaybackControllerTest {
         assertFalse(selector.selectable(false).isEmpty())
     }
 
+    @Test
+    fun `provider failure falls through without terminating request worker`() = runTest {
+        val backend = FakeBackend(autoComplete = true)
+        val reporter = FakeReporter()
+        val controller = TtsPlaybackController(
+            FailingProvider("primary"),
+            backend,
+            FakeFocus(),
+            StandardTestDispatcher(testScheduler),
+            reporter = reporter,
+        )
+        controller.setMode(OutputMode.TtsWithDuck)
+        controller.setRoutes(listOf(TtsPlaybackRoute(FailingProvider("primary")), TtsPlaybackRoute(FakeProvider("fallback"))))
+
+        controller.speak("one", VOICE)
+        advanceUntilIdle()
+        controller.setRoutes(listOf(TtsPlaybackRoute(FakeProvider("recovered"))))
+        controller.speak("two", VOICE)
+        advanceUntilIdle()
+
+        assertEquals(listOf("one", "two"), backend.started.map(::decode))
+        assertEquals(listOf("primary"), reporter.providerFailures)
+        assertEquals(0, reporter.requestFailures)
+        controller.close()
+    }
+
+    @Test
+    fun `terminal block without pcm falls through to next provider`() = runTest {
+        val backend = FakeBackend(autoComplete = true)
+        val controller = TtsPlaybackController(
+            EmptyProvider(),
+            backend,
+            FakeFocus(),
+            StandardTestDispatcher(testScheduler),
+        )
+        controller.setMode(OutputMode.TtsWithDuck)
+        controller.setRoutes(listOf(TtsPlaybackRoute(EmptyProvider()), TtsPlaybackRoute(FakeProvider())))
+
+        controller.speak("fallback", VOICE)
+        advanceUntilIdle()
+
+        assertEquals(listOf("fallback"), backend.started.map(::decode))
+        controller.close()
+    }
+
+    @Test
+    fun `failed request does not prevent later playback`() = runTest {
+        val backend = FakeBackend(autoComplete = true)
+        val reporter = FakeReporter()
+        val controller = TtsPlaybackController(
+            FailingProvider(),
+            backend,
+            FakeFocus(),
+            StandardTestDispatcher(testScheduler),
+            reporter = reporter,
+        )
+        controller.setMode(OutputMode.TtsWithDuck)
+
+        controller.speak("lost", VOICE)
+        advanceUntilIdle()
+        controller.setRoutes(listOf(TtsPlaybackRoute(FakeProvider())))
+        controller.speak("recovered", VOICE)
+        advanceUntilIdle()
+
+        assertEquals(listOf("recovered"), backend.started.map(::decode))
+        assertEquals(1, reporter.requestFailures)
+        controller.close()
+    }
+
     private class FakeProvider(
         override val id: String = "fake",
         offline: Boolean = true,
@@ -94,6 +180,33 @@ class TtsPlaybackControllerTest {
             flowOf(PcmChunk(text.encodeToByteArray().even(), 16_000, 0, true))
         override suspend fun availableVoices() = listOf(VOICE)
         private fun ByteArray.even() = if (size % 2 == 0) this else this + 0
+    }
+
+    private class FailingProvider(override val id: String = "failing") : TtsProvider {
+        override val capability = TtsCapability(true, true, 16_000)
+        override fun synthesize(text: String, voice: VoiceSpec): Flow<PcmChunk> = flow {
+            throw IllegalStateException("injected")
+        }
+        override suspend fun availableVoices() = listOf(VOICE)
+    }
+
+    private class EmptyProvider : TtsProvider {
+        override val id = "empty"
+        override val capability = TtsCapability(true, true, 16_000)
+        override fun synthesize(text: String, voice: VoiceSpec): Flow<PcmChunk> =
+            flowOf(PcmChunk(ByteArray(0), 16_000, 0, true))
+        override suspend fun availableVoices() = listOf(VOICE)
+    }
+
+    private class FakeReporter : TtsPlaybackReporter {
+        val providerFailures = mutableListOf<String>()
+        var requestFailures = 0
+        override fun onProviderFailure(providerId: String, error: Throwable) {
+            providerFailures += providerId
+        }
+        override fun onRequestFailure(forced: Boolean) {
+            requestFailures++
+        }
     }
 
     private class FakeFocus : PlaybackFocus {

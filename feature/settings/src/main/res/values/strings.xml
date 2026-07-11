@@ -1,6 +1,8 @@
 <resources>
     <string name="providers_title">服务提供方</string>
     <string name="routing_title">路由策略</string>
+    <string name="export_sessions">导出会话 JSON</string>
+    <string name="delete_all_sessions">清除全部会话</string>
     <string name="add_provider">添加服务</string>
     <string name="edit_provider">编辑服务</string>
     <string name="no_providers">尚未配置服务</string>
@@ -41,12 +43,14 @@
     <string name="chat_fallback">备用对话服务</string>
     <string name="asr_primary">主用识别服务</string>
     <string name="tts_primary">主用语音服务</string>
+    <string name="tts_builtin_local">本地双语 VITS（按需下载）</string>
+    <string name="tts_builtin_system">系统 TTS</string>
     <string name="asr_fallback_local">识别失败时切换本地模型</string>
     <string name="tts_fallback_system">语音失败时切换系统 TTS</string>
     <string name="offline_only">隐私模式（仅离线）</string>
     <string name="save_routing">保存路由策略</string>
     <string name="no_compatible_provider">没有兼容的服务</string>
-    <string name="routing_provider_required">请先为对话、识别和语音各配置一个服务</string>
+    <string name="routing_provider_required">请先配置对话与识别服务</string>
     <string name="operation_failed">操作失败，请重试</string>
     <string name="kind_chat">对话</string>
     <string name="kind_asr">识别</string>

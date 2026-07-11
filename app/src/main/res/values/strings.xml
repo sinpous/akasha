@@ -1,3 +1,25 @@
 <resources>
     <string name="app_name">Akasha</string>
+    <string name="headset_microphone_fallback">耳机麦克风不可用，已切回手机麦克风</string>
+    <string name="tts_unavailable">语音播报暂时不可用</string>
+    <string name="privacy_notice_title">数据处理说明</string>
+    <string name="privacy_notice_message">使用在线服务时，脱敏后的文本会发送到你配置的第三方服务商。Akasha 不控制第三方如何保存或处理这些数据；如需完全离线，请在路由设置中启用“仅离线”。原始音频不会保存。</string>
+    <string name="privacy_notice_acknowledge">我已了解</string>
+    <string name="diagnostics_route_phone">手机麦克风</string>
+    <string name="diagnostics_route_switching">正在切换到耳机</string>
+    <string name="diagnostics_route_headset">耳机麦克风</string>
+    <string name="diagnostics_route_fallback">手机麦克风（回退）</string>
+    <string name="diagnostics_route_paused">已暂停</string>
+    <string name="diagnostics_model_not_configured">未配置</string>
+    <string name="thermal_none">无</string>
+    <string name="thermal_light">轻微</string>
+    <string name="thermal_moderate">中等</string>
+    <string name="thermal_severe">严重</string>
+    <string name="thermal_critical">危急</string>
+    <string name="thermal_emergency">紧急</string>
+    <string name="thermal_shutdown">关机</string>
+    <string name="unknown">未知</string>
+    <string name="network_good">良好</string>
+    <string name="network_weak">较弱</string>
+    <string name="network_offline">离线</string>
 </resources>

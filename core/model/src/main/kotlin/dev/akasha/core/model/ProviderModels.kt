@@ -9,6 +9,15 @@ enum class ProviderKind {
     TTS,
 }
 
+/** Stable routing identifiers for TTS implementations that do not require a provider profile. */
+object BuiltInTtsProviderIds {
+    const val LOCAL = "builtin:tts:local-vits"
+    const val SYSTEM = "builtin:tts:system"
+
+    /** Returns whether [id] names an implementation bundled with the app. */
+    fun isBuiltIn(id: String): Boolean = id == LOCAL || id == SYSTEM
+}
+
 @Serializable
 data class ProviderProfile(
     val uuid: String,

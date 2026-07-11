@@ -1,6 +1,8 @@
 <resources>
     <string name="providers_title">Providers</string>
     <string name="routing_title">Routing policy</string>
+    <string name="export_sessions">Export session JSON</string>
+    <string name="delete_all_sessions">Delete all sessions</string>
     <string name="add_provider">Add provider</string>
     <string name="edit_provider">Edit provider</string>
     <string name="no_providers">No providers configured</string>
@@ -41,12 +43,14 @@
     <string name="chat_fallback">Fallback chat providers</string>
     <string name="asr_primary">Primary ASR provider</string>
     <string name="tts_primary">Primary TTS provider</string>
+    <string name="tts_builtin_local">Local bilingual VITS (on demand)</string>
+    <string name="tts_builtin_system">System TTS</string>
     <string name="asr_fallback_local">Fall back to local ASR</string>
     <string name="tts_fallback_system">Fall back to system TTS</string>
     <string name="offline_only">Privacy mode (offline only)</string>
     <string name="save_routing">Save routing policy</string>
     <string name="no_compatible_provider">No compatible provider</string>
-    <string name="routing_provider_required">Configure a chat, ASR, and TTS provider first</string>
+    <string name="routing_provider_required">Configure a chat and ASR provider first</string>
     <string name="operation_failed">Operation failed. Try again.</string>
     <string name="kind_chat">Chat</string>
     <string name="kind_asr">ASR</string>

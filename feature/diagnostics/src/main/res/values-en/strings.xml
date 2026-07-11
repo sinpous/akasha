@@ -1,0 +1,20 @@
+<resources>
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="back">Back</string>
+    <string name="export_diagnostics">Export diagnostics</string>
+    <string name="anonymous_telemetry">Anonymous telemetry</string>
+    <string name="anonymous_telemetry_summary">Aggregated latency and error counts only</string>
+    <string name="asr_first_token_latency">ASR first token P50 / P95</string>
+    <string name="translation_latency">Translation P50 / P95</string>
+    <string name="dropped_frames">Dropped frames</string>
+    <string name="aec_ns">AEC / NS</string>
+    <string name="audio_route">Audio route</string>
+    <string name="bluetooth_device">Bluetooth device</string>
+    <string name="network_state">Network state</string>
+    <string name="network_rtt">Network RTT</string>
+    <string name="thermal_state">Thermal state</string>
+    <string name="model_version">Model version</string>
+    <string name="none">None</string>
+    <string name="milliseconds">%1$d ms</string>
+    <string name="no_samples">No samples</string>
+</resources>

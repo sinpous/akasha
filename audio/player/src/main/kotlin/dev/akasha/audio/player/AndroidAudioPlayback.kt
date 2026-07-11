@@ -16,6 +16,7 @@ class AndroidPlaybackFocus(context: Context) : PlaybackFocus {
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private var request: AudioFocusRequest? = null
 
+    @Synchronized
     override fun request(mode: FocusMode): Boolean {
         abandon()
         val gain = when (mode) {
@@ -31,6 +32,7 @@ class AndroidPlaybackFocus(context: Context) : PlaybackFocus {
         return audioManager.requestAudioFocus(value) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
+    @Synchronized
     override fun abandon() {
         request?.let(audioManager::abandonAudioFocusRequest)
         request = null

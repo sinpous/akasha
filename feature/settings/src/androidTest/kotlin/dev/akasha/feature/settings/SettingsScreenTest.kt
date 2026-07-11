@@ -38,6 +38,21 @@ class SettingsScreenTest {
         compose.onNodeWithText(context.getString(R.string.test_connection)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.save)).assertIsDisplayed()
     }
+
+    @Test
+    fun routingOffersBuiltInTtsWithoutCloudProfile() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = FakeSettingsRepository()
+        compose.setContent {
+            MaterialTheme {
+                SettingsScreen(repository, ProviderProbe(OkHttpClient(), EmptyKeyStore()))
+            }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.routing_title)).performClick()
+
+        compose.onNodeWithText(context.getString(R.string.tts_builtin_local)).assertIsDisplayed()
+    }
 }
 
 private class FakeSettingsRepository : SettingsRepository {

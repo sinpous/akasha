@@ -52,6 +52,7 @@ import dev.akasha.audio.player.AndroidAudioTrackBackend
 import dev.akasha.audio.player.AndroidPlaybackFocus
 import dev.akasha.audio.player.OutputMode
 import dev.akasha.audio.player.TtsPlaybackController
+import dev.akasha.audio.player.TtsPlaybackReporter
 import dev.akasha.feature.settings.SettingsScreen
 import dev.akasha.feature.diagnostics.DiagnosticsReporter
 import dev.akasha.feature.diagnostics.DiagnosticsScreen
@@ -87,7 +88,27 @@ class MainActivity : ComponentActivity() {
             systemTts,
             AndroidAudioTrackBackend(),
             AndroidPlaybackFocus(applicationContext),
+            reporter = object : TtsPlaybackReporter {
+                override fun onProviderFailure(providerId: String, error: Throwable) {
+                    diagnosticsReporter.record("tts_provider_failure:$providerId:${error.javaClass.simpleName}")
+                }
+
+                override fun onRequestFailure(forced: Boolean) {
+                    diagnosticsReporter.record("tts_request_failure")
+                    if (forced) showTtsUnavailable()
+                }
+
+                override fun onPlaybackFailure(forced: Boolean, error: Throwable?) {
+                    diagnosticsReporter.record(
+                        "tts_playback_failure:${error?.javaClass?.simpleName ?: "focus_denied"}",
+                    )
+                    if (forced) showTtsUnavailable()
+                }
+            },
         )
+    }
+    private val ttsRouter by lazy {
+        AppTtsRouter(applicationContext, settingsRepository, playbackController, systemTts)
     }
     private val handledTranslations = mutableSetOf<String>()
     private val leAudioDetector by lazy { LeAudioCapabilityDetector(applicationContext) }
@@ -99,7 +120,7 @@ class MainActivity : ComponentActivity() {
             },
             notifier = RouteNotifier {
                 runOnUiThread {
-                    Toast.makeText(this, "耳机麦克风不可用，已切回手机麦克风", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, R.string.headset_microphone_fallback, Toast.LENGTH_LONG).show()
                 }
             },
         )
@@ -149,6 +170,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SafeLog.initialize(!BuildConfig.DEBUG)
+        ttsRouter.start()
         setContent {
             MaterialTheme {
                 Surface {
@@ -286,11 +308,11 @@ class MainActivity : ComponentActivity() {
                         while (diagnosticsVisible) {
                             val effects = captureBinder?.effectState?.value ?: AudioEffectState()
                             val routeName = when (audioRouteState) {
-                                AudioRouteState.PhoneMic -> "Phone microphone"
-                                is AudioRouteState.HeadsetMicRequested -> "Switching to headset"
-                                is AudioRouteState.HeadsetMicActive -> "Headset microphone"
-                                is AudioRouteState.Fallback -> "Phone microphone (fallback)"
-                                is AudioRouteState.Paused -> "Paused"
+                                AudioRouteState.PhoneMic -> getString(R.string.diagnostics_route_phone)
+                                is AudioRouteState.HeadsetMicRequested -> getString(R.string.diagnostics_route_switching)
+                                is AudioRouteState.HeadsetMicActive -> getString(R.string.diagnostics_route_headset)
+                                is AudioRouteState.Fallback -> getString(R.string.diagnostics_route_fallback)
+                                is AudioRouteState.Paused -> getString(R.string.diagnostics_route_paused)
                             }
                             diagnosticsSnapshot = DiagnosticsSnapshot(
                                 droppedFrames = captureBinder?.droppedChunks?.value ?: 0,
@@ -298,10 +320,11 @@ class MainActivity : ComponentActivity() {
                                 noiseSuppressionState = effects.noiseSuppressor.name,
                                 route = routeName,
                                 bluetoothDevice = (audioRouteState as? AudioRouteState.HeadsetMicActive)?.deviceName,
-                                networkState = runtimeDiagnostics.networkQuality.name,
+                                networkState = networkQualityLabel(runtimeDiagnostics.networkQuality),
                                 networkRttMs = runtimeDiagnostics.networkRttMs,
                                 thermalState = thermalStateLabel(),
-                                modelVersion = sessionState.route?.asr?.name ?: "Not configured",
+                                modelVersion = sessionState.route?.asr?.name
+                                    ?: getString(R.string.diagnostics_model_not_configured),
                             )
                             delay(1_000)
                         }
@@ -385,7 +408,11 @@ class MainActivity : ComponentActivity() {
                                 if (paused) AudioCaptureService.pause(this@MainActivity)
                                 else AudioCaptureService.resume(this@MainActivity)
                             },
-                            onClarify = { _, _ -> Unit },
+                            onClarify = { _, question ->
+                                if (playbackController.speak(question, DEFAULT_ENGLISH_VOICE, force = true)) {
+                                    diagnosticsReporter.record("clarify_tts_requested")
+                                }
+                            },
                             onSettings = { settingsVisible = true },
                             onDiagnostics = {
                                 diagnosticsReporter.record("diagnostics_opened")
@@ -411,13 +438,13 @@ class MainActivity : ComponentActivity() {
                     if (showPrivacyNotice) {
                         AlertDialog(
                             onDismissRequest = {},
-                            title = { Text("数据处理说明") },
-                            text = { Text("使用在线服务时，脱敏后的文本会发送到你配置的第三方服务商。Akasha 不控制第三方如何保存或处理这些数据；如需完全离线，请在路由设置中启用‘仅离线’。原始音频不会保存。") },
+                            title = { Text(getString(R.string.privacy_notice_title)) },
+                            text = { Text(getString(R.string.privacy_notice_message)) },
                             confirmButton = {
                                 TextButton(onClick = {
                                     privacyPrefs.edit().putBoolean("third_party_notice_acknowledged", true).apply()
                                     showPrivacyNotice = false
-                                }) { Text("我已了解") }
+                                }) { Text(getString(R.string.privacy_notice_acknowledge)) }
                             },
                         )
                     }
@@ -457,6 +484,7 @@ class MainActivity : ComponentActivity() {
         sessionRuntime.close()
         bluetoothRouteManager.close()
         playbackController.close()
+        ttsRouter.close()
         systemTts.close()
         super.onDestroy()
     }
@@ -470,14 +498,26 @@ class MainActivity : ComponentActivity() {
     private fun thermalStateLabel(): String = when (
         getSystemService(PowerManager::class.java).currentThermalStatus
     ) {
-        PowerManager.THERMAL_STATUS_NONE -> "None"
-        PowerManager.THERMAL_STATUS_LIGHT -> "Light"
-        PowerManager.THERMAL_STATUS_MODERATE -> "Moderate"
-        PowerManager.THERMAL_STATUS_SEVERE -> "Severe"
-        PowerManager.THERMAL_STATUS_CRITICAL -> "Critical"
-        PowerManager.THERMAL_STATUS_EMERGENCY -> "Emergency"
-        PowerManager.THERMAL_STATUS_SHUTDOWN -> "Shutdown"
-        else -> "Unknown"
+        PowerManager.THERMAL_STATUS_NONE -> getString(R.string.thermal_none)
+        PowerManager.THERMAL_STATUS_LIGHT -> getString(R.string.thermal_light)
+        PowerManager.THERMAL_STATUS_MODERATE -> getString(R.string.thermal_moderate)
+        PowerManager.THERMAL_STATUS_SEVERE -> getString(R.string.thermal_severe)
+        PowerManager.THERMAL_STATUS_CRITICAL -> getString(R.string.thermal_critical)
+        PowerManager.THERMAL_STATUS_EMERGENCY -> getString(R.string.thermal_emergency)
+        PowerManager.THERMAL_STATUS_SHUTDOWN -> getString(R.string.thermal_shutdown)
+        else -> getString(R.string.unknown)
+    }
+
+    private fun showTtsUnavailable() {
+        runOnUiThread {
+            if (!isDestroyed) Toast.makeText(this, R.string.tts_unavailable, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun networkQualityLabel(quality: dev.akasha.engine.pipeline.NetworkQuality): String = when (quality) {
+        dev.akasha.engine.pipeline.NetworkQuality.Good -> getString(R.string.network_good)
+        dev.akasha.engine.pipeline.NetworkQuality.Weak -> getString(R.string.network_weak)
+        dev.akasha.engine.pipeline.NetworkQuality.Offline -> getString(R.string.network_offline)
     }
 
     private companion object {

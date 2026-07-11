@@ -108,8 +108,9 @@ private class AndroidSystemSpeechEngine(context: Context) : SystemSpeechEngine {
             }
 
             override fun onBeginSynthesis(utteranceId: String, sampleRateInHz: Int, audioFormat: Int, channelCount: Int) {
-                check(audioFormat == AudioFormat.ENCODING_PCM_16BIT && channelCount == 1) {
-                    "System TTS returned unsupported PCM format"
+                if (audioFormat != AudioFormat.ENCODING_PCM_16BIT || channelCount != 1) {
+                    fail(utteranceId, TextToSpeech.ERROR)
+                    return
                 }
                 sampleRates[utteranceId] = sampleRateInHz
             }

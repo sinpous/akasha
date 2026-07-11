@@ -21,6 +21,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -34,24 +35,34 @@ fun DiagnosticsScreen(
     modifier: Modifier = Modifier,
 ) {
     val rows = listOf(
-        "ASR first token P50 / P95" to "${snapshot.asrFirstTokenP50Ms.ms()} / ${snapshot.asrFirstTokenP95Ms.ms()}",
-        "Translation P50 / P95" to "${snapshot.translationP50Ms.ms()} / ${snapshot.translationP95Ms.ms()}",
-        "Dropped frames" to snapshot.droppedFrames.toString(),
-        "AEC / NS" to "${snapshot.aecState} / ${snapshot.noiseSuppressionState}",
-        "Audio route" to snapshot.route,
-        "Bluetooth device" to (snapshot.bluetoothDevice ?: "None"),
-        "Network state" to snapshot.networkState,
-        "Network RTT" to snapshot.networkRttMs.ms(),
-        "Thermal state" to snapshot.thermalState,
-        "Model version" to snapshot.modelVersion,
+        stringResource(R.string.asr_first_token_latency) to
+            "${snapshot.asrFirstTokenP50Ms.ms()} / ${snapshot.asrFirstTokenP95Ms.ms()}",
+        stringResource(R.string.translation_latency) to
+            "${snapshot.translationP50Ms.ms()} / ${snapshot.translationP95Ms.ms()}",
+        stringResource(R.string.dropped_frames) to snapshot.droppedFrames.toString(),
+        stringResource(R.string.aec_ns) to "${snapshot.aecState} / ${snapshot.noiseSuppressionState}",
+        stringResource(R.string.audio_route) to snapshot.route,
+        stringResource(R.string.bluetooth_device) to (snapshot.bluetoothDevice ?: stringResource(R.string.none)),
+        stringResource(R.string.network_state) to snapshot.networkState,
+        stringResource(R.string.network_rtt) to snapshot.networkRttMs.ms(),
+        stringResource(R.string.thermal_state) to snapshot.thermalState,
+        stringResource(R.string.model_version) to snapshot.modelVersion,
     )
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Diagnostics") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                actions = { IconButton(onClick = onExport) { Icon(Icons.Default.Download, "Export diagnostics") } },
+                title = { Text(stringResource(R.string.diagnostics_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onExport) {
+                        Icon(Icons.Default.Download, stringResource(R.string.export_diagnostics))
+                    }
+                },
             )
         },
     ) { padding ->
@@ -62,8 +73,8 @@ fun DiagnosticsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Anonymous telemetry")
-                        Text("Aggregated latency and error counts only")
+                        Text(stringResource(R.string.anonymous_telemetry))
+                        Text(stringResource(R.string.anonymous_telemetry_summary))
                     }
                     Switch(checked = anonymousTelemetryEnabled, onCheckedChange = onAnonymousTelemetryChanged)
                 }
@@ -80,4 +91,6 @@ fun DiagnosticsScreen(
     }
 }
 
-private fun Long?.ms(): String = this?.let { "$it ms" } ?: "No samples"
+@Composable
+private fun Long?.ms(): String = this?.let { stringResource(R.string.milliseconds, it) }
+    ?: stringResource(R.string.no_samples)

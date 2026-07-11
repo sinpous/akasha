@@ -66,6 +66,7 @@ dependencies {
     implementation(project(":engine:explanation"))
     implementation(project(":provider:openai"))
     implementation(project(":provider:local-asr"))
+    implementation(project(":provider:local-tts"))
     implementation(project(":provider:system-tts"))
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)

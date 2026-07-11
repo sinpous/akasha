@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HeadsetMic
 import androidx.compose.material.icons.filled.Mic
@@ -285,6 +286,8 @@ private fun ExplanationCard(item: SessionUtterance, onClarify: (String, String) 
             }
             if (expanded) item.clarifyQuestions.forEach { question ->
                 TextButton(onClick = { onClarify(item.utterance.id, question) }) {
+                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
                     Text(stringResource(R.string.clarify, question), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

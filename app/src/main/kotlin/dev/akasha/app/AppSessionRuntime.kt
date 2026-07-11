@@ -30,7 +30,6 @@ import dev.akasha.provider.api.AsrEvent
 import dev.akasha.provider.api.AsrOptions
 import dev.akasha.provider.api.AsrProvider
 import dev.akasha.provider.openai.OpenAiAsrProvider
-import dev.akasha.provider.openai.OpenAiConfig
 import dev.akasha.provider.openai.OpenAiLlmProvider
 import dev.akasha.provider.localasr.LocalAsrProvider
 import java.io.Closeable
@@ -171,28 +170,11 @@ class AppSessionRuntime(
         resources = null
     }
 
-    private fun ProviderProfile.toConfig(): OpenAiConfig? {
-        val key = settings.getApiKey(apiKeyRef)?.takeIf(String::isNotBlank) ?: return null
-        return runCatching {
-            OpenAiConfig(
-                id = uuid,
-                baseUrl = baseUrl,
-                apiKey = key,
-                chatModel = chatModel,
-                asrModel = asrModel,
-                ttsModel = ttsModel,
-                ttsVoice = ttsVoice,
-                extraHeaders = extraHeaders,
-                timeoutMs = timeoutMs,
-            )
-        }.getOrNull()
-    }
-
     private fun ProviderProfile.toAsrProvider(): OpenAiAsrProvider? =
-        toConfig()?.let { OpenAiAsrProvider(uuid, it) }
+        toOpenAiConfig(settings)?.let { OpenAiAsrProvider(uuid, it) }
 
     private fun toLlmProvider(profile: ProviderProfile): LlmBackend? {
-        val config = profile.toConfig() ?: return null
+        val config = profile.toOpenAiConfig(settings) ?: return null
         val model = profile.chatModel?.takeIf(String::isNotBlank) ?: return null
         return LlmBackend(OpenAiLlmProvider(profile.uuid, config), model)
     }

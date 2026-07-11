@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ApplicationProvider
 import dev.akasha.core.model.Utterance
@@ -96,6 +97,51 @@ class SessionScreenTest {
         compose.onNodeWithContentDescription(context.getString(R.string.enable_overlay)).performClick()
 
         assertTrue(requested)
+    }
+
+    @Test
+    fun `clarify action forwards the English question for speech`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val question = "Could you clarify the target latency?"
+        var requested: Pair<String, String>? = null
+        val state = SessionUiState(
+            utterances = listOf(
+                SessionUtterance(
+                    utterance = Utterance(
+                        id = "utterance-1",
+                        sourceText = "请说明延迟目标",
+                        translatedText = "Please explain the latency target",
+                        explanation = "需要确认目标范围",
+                        startMs = 0,
+                        endMs = 1,
+                    ),
+                    asrState = AsrUiState.Final,
+                    mtState = MtUiState.Final,
+                    explainState = ExplainUiState.Final,
+                    clarifyQuestions = listOf(question),
+                ),
+            ),
+        )
+        compose.setContent {
+            MaterialTheme {
+                SessionScreen(
+                    state,
+                    MicrophoneMode.Phone,
+                    SessionOutputMode.SubtitleOnly,
+                    paused = false,
+                    onMicrophoneMode = {},
+                    onOutputMode = {},
+                    onPaused = {},
+                    onClarify = { id, text -> requested = id to text },
+                    onSettings = {},
+                    onDiagnostics = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText(context.getString(R.string.clarify, question)).performScrollTo().performClick()
+
+        assertTrue(requested == ("utterance-1" to question))
     }
 
     @Test

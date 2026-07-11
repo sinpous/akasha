@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Route
@@ -74,6 +75,7 @@ import dev.akasha.core.datastore.BaseUrlValidator
 import dev.akasha.core.datastore.ProbeResult
 import dev.akasha.core.datastore.ProviderProbe
 import dev.akasha.core.datastore.SettingsRepository
+import dev.akasha.core.model.BuiltInTtsProviderIds
 import dev.akasha.core.model.ProviderKind
 import dev.akasha.core.model.ProviderProfile
 import dev.akasha.core.model.RoutingPolicy
@@ -173,8 +175,12 @@ private fun ProviderListPage(
             TopAppBar(
                 title = { Text(stringResource(R.string.providers_title)) },
                 actions = {
-                    TextButton(onClick = onExportSessions) { Text("导出 JSON") }
-                    TextButton(onClick = { scope.launch { onDeleteSessions() } }) { Text("清除会话") }
+                    IconButton(onClick = onExportSessions) {
+                        Icon(Icons.Default.Download, contentDescription = stringResource(R.string.export_sessions))
+                    }
+                    IconButton(onClick = { scope.launch { onDeleteSessions() } }) {
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_all_sessions))
+                    }
                     IconButton(onClick = onRouting) {
                         Icon(Icons.Default.Route, contentDescription = stringResource(R.string.routing_title))
                     }
@@ -608,10 +614,24 @@ private fun RoutingPolicyPage(
     var chatPrimary by remember(initial, profiles) { mutableStateOf(initial?.chatPrimary.orDefault(chatProfiles)) }
     var chatFallback by remember(initial) { mutableStateOf(initial?.chatFallback.orEmpty().toSet()) }
     var asrPrimary by remember(initial, profiles) { mutableStateOf(initial?.asrPrimary.orDefault(asrProfiles)) }
-    var ttsPrimary by remember(initial, profiles) { mutableStateOf(initial?.ttsPrimary.orDefault(ttsProfiles)) }
+    var ttsPrimary by remember(initial, profiles) {
+        mutableStateOf(
+            initial?.ttsPrimary?.takeIf { selected ->
+                BuiltInTtsProviderIds.isBuiltIn(selected) || ttsProfiles.any { it.uuid == selected }
+            } ?: BuiltInTtsProviderIds.LOCAL,
+        )
+    }
     var offlineOnly by remember(initial) { mutableStateOf(initial?.offlineOnly ?: false) }
     var asrFallback by remember(initial) { mutableStateOf(initial?.asrFallbackToLocal ?: true) }
     var ttsFallback by remember(initial) { mutableStateOf(initial?.ttsFallbackToSystem ?: true) }
+    val ttsOptions = buildList {
+        add(RoutingOption(BuiltInTtsProviderIds.LOCAL, stringResource(R.string.tts_builtin_local)))
+        add(RoutingOption(BuiltInTtsProviderIds.SYSTEM, stringResource(R.string.tts_builtin_system)))
+        if (!offlineOnly) addAll(ttsProfiles.map { RoutingOption(it.uuid, it.displayName) })
+    }
+    LaunchedEffect(offlineOnly, ttsOptions) {
+        if (ttsOptions.none { it.id == ttsPrimary }) ttsPrimary = BuiltInTtsProviderIds.LOCAL
+    }
     val routingRequiredMessage = stringResource(R.string.routing_provider_required)
     val operationFailedMessage = stringResource(R.string.operation_failed)
 
@@ -634,7 +654,11 @@ private fun RoutingPolicyPage(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
-                ProviderSelector(stringResource(R.string.chat_primary), chatProfiles, chatPrimary) { chatPrimary = it }
+                ProviderSelector(
+                    stringResource(R.string.chat_primary),
+                    chatProfiles.map { RoutingOption(it.uuid, it.displayName) },
+                    chatPrimary,
+                ) { chatPrimary = it }
             }
             if (chatProfiles.isNotEmpty()) {
                 item {
@@ -654,19 +678,25 @@ private fun RoutingPolicyPage(
             }
             item { HorizontalDivider() }
             item {
-                ProviderSelector(stringResource(R.string.asr_primary), asrProfiles, asrPrimary) { asrPrimary = it }
+                ProviderSelector(
+                    stringResource(R.string.asr_primary),
+                    asrProfiles.map { RoutingOption(it.uuid, it.displayName) },
+                    asrPrimary,
+                ) { asrPrimary = it }
             }
             item { SettingSwitch(stringResource(R.string.asr_fallback_local), asrFallback) { asrFallback = it } }
             item {
-                ProviderSelector(stringResource(R.string.tts_primary), ttsProfiles, ttsPrimary) { ttsPrimary = it }
+                ProviderSelector(stringResource(R.string.tts_primary), ttsOptions, ttsPrimary) { ttsPrimary = it }
             }
-            item { SettingSwitch(stringResource(R.string.tts_fallback_system), ttsFallback) { ttsFallback = it } }
+            if (ttsPrimary != BuiltInTtsProviderIds.SYSTEM) {
+                item { SettingSwitch(stringResource(R.string.tts_fallback_system), ttsFallback) { ttsFallback = it } }
+            }
             item { SettingSwitch(stringResource(R.string.offline_only), offlineOnly) { offlineOnly = it } }
             item {
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        if (chatPrimary.isBlank() || asrPrimary.isBlank() || ttsPrimary.isBlank()) {
+                        if (chatPrimary.isBlank() || asrPrimary.isBlank()) {
                             scope.launch { snackbar.showSnackbar(routingRequiredMessage) }
                         } else {
                             scope.launch {
@@ -694,14 +724,14 @@ private fun RoutingPolicyPage(
 @Composable
 private fun ProviderSelector(
     label: String,
-    profiles: List<ProviderProfile>,
-    selectedUuid: String,
+    options: List<RoutingOption>,
+    selectedId: String,
     onSelected: (String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
         OutlinedTextField(
-            value = profiles.firstOrNull { it.uuid == selectedUuid }?.displayName.orEmpty(),
+            value = options.firstOrNull { it.id == selectedId }?.label.orEmpty(),
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
@@ -710,15 +740,17 @@ private fun ProviderSelector(
             modifier = Modifier.fillMaxWidth().menuAnchor(),
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            profiles.forEach { profile ->
-                DropdownMenuItem(text = { Text(profile.displayName) }, onClick = {
-                    onSelected(profile.uuid)
+            options.forEach { option ->
+                DropdownMenuItem(text = { Text(option.label) }, onClick = {
+                    onSelected(option.id)
                     expanded = false
                 })
             }
         }
     }
 }
+
+private data class RoutingOption(val id: String, val label: String)
 
 @Composable
 private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {

@@ -1,3 +1,25 @@
 <resources>
     <string name="app_name">Akasha</string>
+    <string name="headset_microphone_fallback">The headset microphone is unavailable; switched back to the phone microphone</string>
+    <string name="tts_unavailable">Speech playback is temporarily unavailable</string>
+    <string name="privacy_notice_title">Data processing notice</string>
+    <string name="privacy_notice_message">When online services are used, redacted text is sent to the third-party providers you configure. Akasha does not control how those providers retain or process data. Enable offline-only mode in routing settings for fully local operation. Raw audio is not saved.</string>
+    <string name="privacy_notice_acknowledge">I understand</string>
+    <string name="diagnostics_route_phone">Phone microphone</string>
+    <string name="diagnostics_route_switching">Switching to headset</string>
+    <string name="diagnostics_route_headset">Headset microphone</string>
+    <string name="diagnostics_route_fallback">Phone microphone (fallback)</string>
+    <string name="diagnostics_route_paused">Paused</string>
+    <string name="diagnostics_model_not_configured">Not configured</string>
+    <string name="thermal_none">None</string>
+    <string name="thermal_light">Light</string>
+    <string name="thermal_moderate">Moderate</string>
+    <string name="thermal_severe">Severe</string>
+    <string name="thermal_critical">Critical</string>
+    <string name="thermal_emergency">Emergency</string>
+    <string name="thermal_shutdown">Shutdown</string>
+    <string name="unknown">Unknown</string>
+    <string name="network_good">Good</string>
+    <string name="network_weak">Weak</string>
+    <string name="network_offline">Offline</string>
 </resources>
