@@ -25,7 +25,7 @@ class MicCaptureSource(
     context: Context,
     private val recordFactory: AudioRecordFactory = PlatformAudioRecordFactory(context),
     private val effectSettings: AudioEffectSettings = AudioEffectSettings(),
-    private val softwareApm: SoftwareApm = DeferredSoftwareApm,
+    softwareApm: SoftwareApm? = null,
 ) : AudioCaptureSource {
     private val queue = DroppingAudioQueue(QUEUE_CAPACITY)
     private val collecting = AtomicBoolean(false)
@@ -33,6 +33,7 @@ class MicCaptureSource(
     private var record: AudioRecord? = null
     private var effectChain: AudioEffectChain? = null
     private val levelMonitor = MicrophoneLevelMonitor()
+    private val softwareApm = softwareApm ?: AdaptiveSoftwareApm(enabled = { needsSoftwareFallback(effectState.value) })
 
     override val audioSessionId: Int
         get() = record?.audioSessionId ?: AudioRecord.ERROR_BAD_VALUE
@@ -123,6 +124,10 @@ class MicCaptureSource(
         const val CHUNK_MILLIS = 20
         const val QUEUE_CAPACITY = 2_000 / CHUNK_MILLIS
         const val QUEUE_POLL_MILLIS = 2L
+
+        fun needsSoftwareFallback(state: AudioEffectState): Boolean =
+            state.aec == AudioEffectStatus.UNSUPPORTED || state.aec == AudioEffectStatus.FAILED ||
+                state.noiseSuppressor == AudioEffectStatus.UNSUPPORTED || state.noiseSuppressor == AudioEffectStatus.FAILED
 
         fun negotiateSampleRate(factory: AudioRecordFactory): Int {
             if (factory.isSupported(LinearPcm16Resampler.TARGET_SAMPLE_RATE)) {
