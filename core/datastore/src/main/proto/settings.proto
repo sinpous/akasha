@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+option java_package = "dev.akasha.core.datastore.proto";
+option java_multiple_files = true;
+
+enum ProviderKindProto {
+  PROVIDER_KIND_UNSPECIFIED = 0;
+  PROVIDER_KIND_CHAT = 1;
+  PROVIDER_KIND_ASR = 2;
+  PROVIDER_KIND_TTS = 3;
+}
+
+message ProviderProfileProto {
+  string uuid = 1;
+  string display_name = 2;
+  string base_url = 3;
+  string api_key_ref = 4;
+  ProviderKindProto kind = 5;
+  optional string chat_model = 6;
+  optional string asr_model = 7;
+  optional string tts_model = 8;
+  optional string tts_voice = 9;
+  map<string, string> extra_headers = 10;
+  int64 timeout_ms = 11;
+  bool enabled = 12;
+}
+
+message RoutingPolicyProto {
+  string chat_primary = 1;
+  repeated string chat_fallback = 2;
+  string asr_primary = 3;
+  bool asr_fallback_to_local = 4;
+  string tts_primary = 5;
+  bool tts_fallback_to_system = 6;
+  bool offline_only = 7;
+}
+
+message SettingsStateProto {
+  repeated ProviderProfileProto profiles = 1;
+  optional RoutingPolicyProto routing_policy = 2;
+}

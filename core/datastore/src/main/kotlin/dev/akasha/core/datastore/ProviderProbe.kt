@@ -1,0 +1,193 @@
+package dev.akasha.core.datastore
+
+import dev.akasha.core.model.ProviderKind
+import dev.akasha.core.model.ProviderProfile
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+
+/** Performs the minimal endpoint-specific checks needed by the settings screen. */
+class ProviderProbe(
+    private val client: OkHttpClient,
+    private val apiKeyStore: ApiKeyStore,
+) {
+    /** Probes [profile] and returns a structured result without exposing response bodies. */
+    suspend fun probe(profile: ProviderProfile): ProbeResult {
+        val startNanos = System.nanoTime()
+        val baseUrl = (BaseUrlValidator.validate(profile.baseUrl) as? BaseUrlValidation.Valid)?.url
+            ?: return ProbeResult.SchemaMismatch(elapsedMs(startNanos))
+        val request = buildRequest(profile, baseUrl)
+        val callClient = client.newBuilder()
+            .callTimeout(profile.timeoutMs.coerceAtLeast(1), TimeUnit.MILLISECONDS)
+            .build()
+
+        return try {
+            callClient.newCall(request).await().use { response ->
+                mapResponse(profile.kind, response, elapsedMs(startNanos))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            ProbeResult.Timeout(elapsedMs(startNanos))
+        } catch (_: IllegalArgumentException) {
+            ProbeResult.SchemaMismatch(elapsedMs(startNanos))
+        }
+    }
+
+    private fun buildRequest(profile: ProviderProfile, baseUrl: HttpUrl): Request {
+        val builder = when (profile.kind) {
+            ProviderKind.CHAT -> Request.Builder().url(baseUrl.appendPath("models")).get()
+            ProviderKind.ASR -> {
+                val body = MultipartBody.Builder()
+                    .setType(MultipartBody.FORM)
+                    .addFormDataPart("model", profile.asrModel ?: "whisper-1")
+                    .addFormDataPart(
+                        "file",
+                        "probe.wav",
+                        oneSecondSilentWav().toRequestBody(WAV_MEDIA_TYPE),
+                    )
+                    .build()
+                Request.Builder().url(baseUrl.appendPath("audio", "transcriptions")).post(body)
+            }
+            ProviderKind.TTS -> {
+                val json = buildJsonObject {
+                    put("model", profile.ttsModel ?: "tts-1")
+                    put("voice", profile.ttsVoice ?: "alloy")
+                    put("input", "测")
+                }.toString()
+                Request.Builder()
+                    .url(baseUrl.appendPath("audio", "speech"))
+                    .post(json.toRequestBody(JSON_MEDIA_TYPE))
+            }
+        }
+        apiKeyStore.get(profile.apiKeyRef)?.takeIf(String::isNotBlank)?.let { key ->
+            builder.header("Authorization", "Bearer $key")
+        }
+        profile.extraHeaders.forEach(builder::header)
+        return builder.build()
+    }
+
+    private fun mapResponse(kind: ProviderKind, response: Response, latencyMs: Long): ProbeResult = when {
+        response.code == 401 || response.code == 403 -> ProbeResult.Unauthorized(latencyMs)
+        response.code == 404 -> ProbeResult.NotFound(latencyMs)
+        !response.isSuccessful -> ProbeResult.SchemaMismatch(latencyMs)
+        else -> when (kind) {
+            ProviderKind.CHAT -> parseModels(response, latencyMs)
+            ProviderKind.ASR -> parseAsr(response, latencyMs)
+            ProviderKind.TTS -> parseTts(response, latencyMs)
+        }
+    }
+
+    private fun parseModels(response: Response, latencyMs: Long): ProbeResult = runCatching {
+        val root = Json.parseToJsonElement(requireNotNull(response.body).string()).jsonObject
+        val data = root["data"] as? JsonArray ?: error("Missing models data")
+        val models = data.map { item ->
+            (item as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull ?: error("Missing model id")
+        }
+        ProbeResult.Ok(models, latencyMs)
+    }.getOrElse { ProbeResult.SchemaMismatch(latencyMs) }
+
+    private fun parseAsr(response: Response, latencyMs: Long): ProbeResult = runCatching {
+        val root = Json.parseToJsonElement(requireNotNull(response.body).string()).jsonObject
+        check(root["text"]?.jsonPrimitive?.contentOrNull != null)
+        ProbeResult.Ok(emptyList(), latencyMs)
+    }.getOrElse { ProbeResult.SchemaMismatch(latencyMs) }
+
+    private fun parseTts(response: Response, latencyMs: Long): ProbeResult =
+        if (response.body?.bytes()?.isNotEmpty() == true) {
+            ProbeResult.Ok(emptyList(), latencyMs)
+        } else {
+            ProbeResult.SchemaMismatch(latencyMs)
+        }
+
+    private fun HttpUrl.appendPath(vararg segments: String): HttpUrl = newBuilder().apply {
+        segments.forEach(::addPathSegment)
+    }.build()
+
+    private fun oneSecondSilentWav(): ByteArray {
+        val pcmSize = SAMPLE_RATE * PCM_BYTES_PER_SAMPLE
+        return ByteArray(WAV_HEADER_SIZE + pcmSize).also { wav ->
+            writeAscii(wav, 0, "RIFF")
+            writeIntLE(wav, 4, wav.size - 8)
+            writeAscii(wav, 8, "WAVEfmt ")
+            writeIntLE(wav, 16, 16)
+            writeShortLE(wav, 20, 1)
+            writeShortLE(wav, 22, 1)
+            writeIntLE(wav, 24, SAMPLE_RATE)
+            writeIntLE(wav, 28, SAMPLE_RATE * PCM_BYTES_PER_SAMPLE)
+            writeShortLE(wav, 32, PCM_BYTES_PER_SAMPLE)
+            writeShortLE(wav, 34, PCM_BITS)
+            writeAscii(wav, 36, "data")
+            writeIntLE(wav, 40, pcmSize)
+        }
+    }
+
+    private fun writeAscii(target: ByteArray, offset: Int, value: String) {
+        value.forEachIndexed { index, char -> target[offset + index] = char.code.toByte() }
+    }
+
+    private fun writeShortLE(target: ByteArray, offset: Int, value: Int) {
+        target[offset] = value.toByte()
+        target[offset + 1] = (value shr 8).toByte()
+    }
+
+    private fun writeIntLE(target: ByteArray, offset: Int, value: Int) {
+        repeat(4) { index -> target[offset + index] = (value shr (index * 8)).toByte() }
+    }
+
+    private fun elapsedMs(startNanos: Long): Long =
+        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)
+
+    private suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, exception: IOException) {
+                if (continuation.isActive) continuation.resumeWithException(exception)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                if (continuation.isActive) continuation.resume(response) else response.close()
+            }
+        })
+    }
+
+    private companion object {
+        const val SAMPLE_RATE = 16_000
+        const val PCM_BYTES_PER_SAMPLE = 2
+        const val PCM_BITS = 16
+        const val WAV_HEADER_SIZE = 44
+        val WAV_MEDIA_TYPE = "audio/wav".toMediaType()
+        val JSON_MEDIA_TYPE = "application/json".toMediaType()
+    }
+}
+
+sealed interface ProbeResult {
+    val latencyMs: Long
+
+    data class Ok(val models: List<String>, override val latencyMs: Long) : ProbeResult
+    data class Unauthorized(override val latencyMs: Long) : ProbeResult
+    data class NotFound(override val latencyMs: Long) : ProbeResult
+    data class Timeout(override val latencyMs: Long) : ProbeResult
+    data class SchemaMismatch(override val latencyMs: Long) : ProbeResult
+}
