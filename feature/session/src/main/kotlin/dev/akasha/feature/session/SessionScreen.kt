@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -86,13 +85,14 @@ fun SessionScreen(
     onClarify: (String, String) -> Unit,
     onSettings: () -> Unit,
     onDiagnostics: () -> Unit,
+    overlayEnabled: Boolean = false,
+    onOverlayEnabledChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     leAudioEnhancedAvailable: Boolean = false,
     meetingCaptureAvailable: Boolean = false,
 ) {
     var confirmHeadset by remember { mutableStateOf(false) }
     var pendingMicrophoneMode by remember { mutableStateOf(MicrophoneMode.Headset) }
-    val context = LocalContext.current
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -102,11 +102,12 @@ fun SessionScreen(
                     IconButton(onClick = onDiagnostics) {
                         Icon(Icons.Default.Troubleshoot, stringResource(R.string.open_diagnostics))
                     }
-                    IconButton(onClick = {
-                        if (!OverlayPermission.canDraw(context)) OverlayPermission.openSettings(context)
-                        else SubtitleOverlayService.show(context, state.utterances.lastOrNull()?.utterance?.translatedText.orEmpty())
-                    }) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, stringResource(R.string.enable_overlay))
+                    IconButton(onClick = { onOverlayEnabledChange(!overlayEnabled) }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.OpenInNew,
+                            stringResource(if (overlayEnabled) R.string.disable_overlay else R.string.enable_overlay),
+                            tint = if (overlayEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Default.Settings, stringResource(R.string.open_settings))

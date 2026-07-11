@@ -3,6 +3,7 @@
     <string name="capture_channel_description">保持麦克风采集在后台运行</string>
     <string name="capture_notification_title">Akasha 正在听取</string>
     <string name="capture_notification_active">麦克风采集进行中</string>
+    <string name="capture_notification_playback_active">会议应用音频采集进行中</string>
     <string name="capture_notification_paused">麦克风采集已暂停</string>
     <string name="pause">暂停</string>
     <string name="resume">继续</string>
@@ -10,4 +11,5 @@
     <string name="open_app">打开</string>
     <string name="microphone_permission_required">请允许麦克风权限后再开始听译</string>
     <string name="microphone_volume_too_low">麦克风音量过低</string>
+    <string name="playback_capture_unavailable">无法采集会议音频，已切回手机麦克风。源应用可能禁止音频捕获。</string>
 </resources>

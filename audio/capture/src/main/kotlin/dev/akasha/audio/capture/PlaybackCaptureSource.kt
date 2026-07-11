@@ -23,10 +23,11 @@ class PlaybackCaptureNotAllowedException : AudioCaptureException(
     "The source app blocks playback capture, or no capturable playback audio is active",
 )
 
-class PlaybackCaptureHealth(private val maxSilentReads: Int = 100) {
+class PlaybackCaptureHealth(private val maxSilentReads: Int = 750) {
     private var silentReads = 0
-    fun onRead(samples: Int) {
-        if (samples > 0) silentReads = 0 else silentReads++
+    fun onRead(samples: ShortArray, count: Int) {
+        val containsAudio = count > 0 && (0 until count).any { index -> samples[index] != 0.toShort() }
+        if (containsAudio) silentReads = 0 else silentReads++
         if (silentReads >= maxSilentReads) throw PlaybackCaptureNotAllowedException()
     }
 }
@@ -79,10 +80,11 @@ class PlaybackCaptureSource(private val projection: MediaProjection) : AudioCapt
                     audioRecord.read(samples, 0, samples.size, AudioRecord.READ_BLOCKING)
                 }
                 if (count < 0) throw AudioCaptureException("Playback capture read failed: $count")
-                health.onRead(count)
+                health.onRead(samples, count)
                 if (count == 0) continue
                 emit(AudioChunk(samples.copyOf(count).toBytes(), SystemClock.elapsedRealtime()))
             }
+            if (stopped.get()) throw PlaybackCaptureNotAllowedException()
         } finally {
             runCatching { audioRecord.stop() }
             audioRecord.release()

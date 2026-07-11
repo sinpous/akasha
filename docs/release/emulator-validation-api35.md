@@ -21,10 +21,14 @@ Verified:
 - With permission granted and no headset attached, headset activation retries, records `ActivationFailed`, and retains the phone communication device.
 - Diagnostics renders live dropped-frame, AEC/NS, route, Bluetooth-device, and thermal values from the capture binder and route manager.
 - Main controls fit the 1080x2400 viewport without overlapping the pause action; long microphone choices remain horizontally scrollable.
+- Granting entire-screen MediaProjection switches the capture foreground-service type from microphone (`0x80`) to media projection (`0x20`).
+- During projection, AudioFlinger reports an active 16 kHz `AUDIO_SOURCE_REMOTE_SUBMIX` record thread owned by Akasha.
+- Fifteen seconds of uncapturable playback silence stops MediaProjection, switches the service and UI back to the phone microphone, and leaves the process alive with an empty crash buffer.
+- The final minified, test-signed Release APK cold-starts with the activity resumed and microphone foreground service active; it is not debuggable and produces no startup crash.
 
 Build evidence:
 
-- `./gradlew build --max-workers=2`: 2089 tasks, successful.
-- `scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release-unsigned.apk`: passed.
+- `./gradlew build checkModuleBoundaries --max-workers=2`: 2090 tasks, successful.
+- `scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release-test-signed.apk`: passed.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

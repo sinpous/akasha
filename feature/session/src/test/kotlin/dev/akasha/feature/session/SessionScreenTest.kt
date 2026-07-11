@@ -7,8 +7,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ApplicationProvider
 import dev.akasha.core.model.Utterance
@@ -18,6 +20,7 @@ import dev.akasha.engine.pipeline.MtUiState
 import dev.akasha.engine.pipeline.SessionUiState
 import dev.akasha.engine.pipeline.SessionUtterance
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,6 +68,34 @@ class SessionScreenTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertFalse(OverlayPermission.canDraw(context))
         assertFalse(SubtitleOverlayService.show(context, "translation"))
+    }
+
+    @Test
+    fun `overlay toolbar action requests persistent enablement`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var requested = false
+        compose.setContent {
+            MaterialTheme {
+                SessionScreen(
+                    SessionUiState(),
+                    MicrophoneMode.Phone,
+                    SessionOutputMode.SubtitleOnly,
+                    paused = false,
+                    onMicrophoneMode = {},
+                    onOutputMode = {},
+                    onPaused = {},
+                    onClarify = { _, _ -> },
+                    onSettings = {},
+                    onDiagnostics = {},
+                    overlayEnabled = false,
+                    onOverlayEnabledChange = { requested = it },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.enable_overlay)).performClick()
+
+        assertTrue(requested)
     }
 
     @Test

@@ -1,13 +1,17 @@
 package dev.akasha.audio.capture
 
 import android.Manifest
+import android.app.Activity
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -52,5 +56,56 @@ class AudioCaptureServiceRobolectricTest {
         val manager = service.getSystemService(NotificationManager::class.java)
         assertNotNull(manager.getNotificationChannel("audio_capture"))
         assertEquals(NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel("audio_capture").importance)
+    }
+
+    @Test
+    fun `manifest allows microphone and media projection foreground modes`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        @Suppress("DEPRECATION")
+        val info = context.packageManager.getServiceInfo(
+            ComponentName(context, AudioCaptureService::class.java),
+            0,
+        )
+        val required = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+
+        assertEquals(required, info.foregroundServiceType and required)
+    }
+
+    @Test
+    fun `playback grant is transferred to capture service action`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val grantData = Intent("projection-grant")
+
+        AudioCaptureService.usePlaybackCapture(context, Activity.RESULT_OK, grantData)
+
+        val started = shadowOf(context as android.app.Application).nextStartedService
+        assertEquals(AudioCaptureService.ACTION_USE_PLAYBACK, started.action)
+        assertEquals(Activity.RESULT_OK, started.getIntExtra("projection_result_code", Activity.RESULT_CANCELED))
+        assertTrue(started.hasExtra("projection_data"))
+    }
+
+    @Test
+    fun `microphone selection is delegated to capture service`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+        AudioCaptureService.useMicrophone(context)
+
+        assertEquals(
+            AudioCaptureService.ACTION_USE_MICROPHONE,
+            shadowOf(context as android.app.Application).nextStartedService.action,
+        )
+    }
+
+    @Test
+    fun `completed subtitle is delegated to foreground notification`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+        AudioCaptureService.updateSubtitle(context, "source", "translation")
+
+        val started = shadowOf(context as android.app.Application).nextStartedService
+        assertEquals(AudioCaptureService.ACTION_UPDATE_SUBTITLE, started.action)
+        assertEquals("source", started.getStringExtra("source_text"))
+        assertEquals("translation", started.getStringExtra("translation_text"))
     }
 }

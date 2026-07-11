@@ -10,6 +10,6 @@
         <service
             android:name=".AudioCaptureService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|mediaProjection" />
     </application>
 </manifest>

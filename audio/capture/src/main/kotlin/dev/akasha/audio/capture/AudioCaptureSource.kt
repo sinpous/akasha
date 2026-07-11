@@ -5,6 +5,9 @@ import java.io.Closeable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
+/** The source currently owned by the foreground capture service. */
+enum class CaptureSourceMode { Microphone, Playback }
+
 /** Captures 16 kHz mono PCM16 blocks in 20 ms frames. */
 interface AudioCaptureSource : Closeable {
     /** Hardware session id used by platform audio effects. */

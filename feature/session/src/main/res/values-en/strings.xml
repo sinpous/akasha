@@ -19,6 +19,7 @@
     <string name="open_settings">Settings</string>
     <string name="open_diagnostics">Diagnostics</string>
     <string name="enable_overlay">Floating subtitles</string>
+    <string name="disable_overlay">Turn off floating subtitles</string>
     <string name="overlay_permission_required">Allow Akasha to display over other apps in system settings</string>
     <string name="clarify">Ask: %1$s</string>
     <string name="collapse">Collapse</string>

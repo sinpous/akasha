@@ -3,6 +3,7 @@
     <string name="capture_channel_description">Keeps microphone capture active in the background</string>
     <string name="capture_notification_title">Akasha is listening</string>
     <string name="capture_notification_active">Microphone capture is active</string>
+    <string name="capture_notification_playback_active">Meeting app audio capture is active</string>
     <string name="capture_notification_paused">Microphone capture is paused</string>
     <string name="pause">Pause</string>
     <string name="resume">Resume</string>
@@ -10,4 +11,5 @@
     <string name="open_app">Open</string>
     <string name="microphone_permission_required">Allow microphone access before starting interpretation</string>
     <string name="microphone_volume_too_low">Microphone volume is too low</string>
+    <string name="playback_capture_unavailable">Meeting audio could not be captured, so Akasha switched back to the phone microphone. The source app may block audio capture.</string>
 </resources>

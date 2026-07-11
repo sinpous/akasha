@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,9 +44,9 @@ import dev.akasha.audio.route.BluetoothRouteManager
 import dev.akasha.audio.route.RouteDiagnostics
 import dev.akasha.audio.route.RouteMode
 import dev.akasha.audio.route.RouteNotifier
-import dev.akasha.audio.capture.PlaybackCaptureSource
 import dev.akasha.audio.capture.AudioCaptureService
 import dev.akasha.audio.capture.CaptureSessionState
+import dev.akasha.audio.capture.CaptureSourceMode
 import dev.akasha.audio.capture.AudioEffectState
 import dev.akasha.audio.player.AndroidAudioTrackBackend
 import dev.akasha.audio.player.AndroidPlaybackFocus
@@ -56,8 +57,10 @@ import dev.akasha.feature.diagnostics.DiagnosticsReporter
 import dev.akasha.feature.diagnostics.DiagnosticsScreen
 import dev.akasha.feature.diagnostics.DiagnosticsSnapshot
 import dev.akasha.feature.session.MicrophoneMode
+import dev.akasha.feature.session.OverlayPermission
 import dev.akasha.feature.session.SessionOutputMode
 import dev.akasha.feature.session.SessionScreen
+import dev.akasha.feature.session.SubtitleOverlayService
 import dev.akasha.engine.pipeline.SessionUiState
 import dev.akasha.engine.pipeline.MtUiState
 import dev.akasha.core.model.VoiceSpec
@@ -101,9 +104,10 @@ class MainActivity : ComponentActivity() {
             },
         )
     }
-    private var meetingCaptureSource: PlaybackCaptureSource? = null
     private val captureState = MutableStateFlow<CaptureSessionState>(CaptureSessionState.Idle)
+    private val captureSourceMode = MutableStateFlow(CaptureSourceMode.Microphone)
     private var captureStateJob: Job? = null
+    private var captureSourceModeJob: Job? = null
     private var captureBinder: AudioCaptureService.CaptureBinder? = null
     private var captureBound = false
     private val captureConnection = object : ServiceConnection {
@@ -113,6 +117,10 @@ class MainActivity : ComponentActivity() {
             captureBound = true
             captureStateJob?.cancel()
             captureStateJob = lifecycleScope.launch { binder.state.collect { captureState.value = it } }
+            captureSourceModeJob?.cancel()
+            captureSourceModeJob = lifecycleScope.launch {
+                binder.sourceMode.collect { captureSourceMode.value = it }
+            }
             sessionRuntime.attach(binder.audio)
         }
 
@@ -120,6 +128,8 @@ class MainActivity : ComponentActivity() {
             captureBound = false
             captureStateJob?.cancel()
             captureStateJob = null
+            captureSourceModeJob?.cancel()
+            captureSourceModeJob = null
             captureState.value = CaptureSessionState.Idle
             captureBinder = null
         }
@@ -147,8 +157,10 @@ class MainActivity : ComponentActivity() {
                     var diagnosticsSnapshot by remember { mutableStateOf(DiagnosticsSnapshot()) }
                     var microphone by remember { mutableStateOf(MicrophoneMode.Phone) }
                     var pendingBluetoothMode by remember { mutableStateOf(MicrophoneMode.Headset) }
+                    var overlayEnabled by rememberSaveable { mutableStateOf(false) }
                     val audioRouteState by bluetoothRouteManager.state.collectAsState()
                     val activeCaptureState by captureState.collectAsState()
+                    val activeCaptureSource by captureSourceMode.collectAsState()
                     val sessionState by sessionRuntime.state.collectAsState()
                     val notificationPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
@@ -189,15 +201,17 @@ class MainActivity : ComponentActivity() {
                     val meetingLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
                         val data = result.data
                         if (result.resultCode == Activity.RESULT_OK && data != null) {
-                            meetingCaptureSource?.close()
-                            meetingCaptureSource = PlaybackCaptureSource(
-                                projectionManager.getMediaProjection(result.resultCode, data),
-                            )
+                            AudioCaptureService.usePlaybackCapture(this@MainActivity, result.resultCode, data)
                             microphone = MicrophoneMode.Meeting
                         } else {
                             microphone = MicrophoneMode.Phone
                             Toast.makeText(this@MainActivity, dev.akasha.feature.session.R.string.meeting_capture_denied, Toast.LENGTH_LONG).show()
                         }
+                    }
+                    val overlayPermissionLauncher = rememberLauncherForActivityResult(
+                        ActivityResultContracts.StartActivityForResult(),
+                    ) {
+                        overlayEnabled = OverlayPermission.canDraw(this@MainActivity)
                     }
                     val routing by settingsRepository.observeRoutingPolicy().collectAsState(initial = null)
                     LaunchedEffect(routing?.offlineOnly) {
@@ -222,13 +236,49 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    LaunchedEffect(audioRouteState) {
-                        when (audioRouteState) {
-                            AudioRouteState.PhoneMic, is AudioRouteState.Fallback -> microphone = MicrophoneMode.Phone
-                            is AudioRouteState.HeadsetMicActive -> if (microphone == MicrophoneMode.Phone) {
-                                microphone = MicrophoneMode.Headset
+                    LaunchedEffect(audioRouteState, activeCaptureSource) {
+                        if (activeCaptureSource != CaptureSourceMode.Playback) {
+                            when (audioRouteState) {
+                                AudioRouteState.PhoneMic, is AudioRouteState.Fallback -> microphone = MicrophoneMode.Phone
+                                is AudioRouteState.HeadsetMicActive -> if (microphone == MicrophoneMode.Phone) {
+                                    microphone = MicrophoneMode.Headset
+                                }
+                                is AudioRouteState.HeadsetMicRequested, is AudioRouteState.Paused -> Unit
                             }
-                            is AudioRouteState.HeadsetMicRequested, is AudioRouteState.Paused -> Unit
+                        }
+                    }
+                    LaunchedEffect(activeCaptureSource) {
+                        if (activeCaptureSource == CaptureSourceMode.Playback) {
+                            microphone = MicrophoneMode.Meeting
+                        } else if (microphone == MicrophoneMode.Meeting) {
+                            microphone = when (audioRouteState) {
+                                is AudioRouteState.HeadsetMicActive -> MicrophoneMode.Headset
+                                else -> MicrophoneMode.Phone
+                            }
+                        }
+                    }
+                    val latestOverlayText = sessionState.utterances
+                        .lastOrNull { !it.utterance.translatedText.isNullOrBlank() }
+                        ?.utterance?.translatedText.orEmpty()
+                    LaunchedEffect(overlayEnabled, latestOverlayText) {
+                        if (overlayEnabled && latestOverlayText.isNotBlank()) {
+                            if (OverlayPermission.canDraw(this@MainActivity)) {
+                                SubtitleOverlayService.show(this@MainActivity, latestOverlayText)
+                            } else {
+                                overlayEnabled = false
+                            }
+                        }
+                    }
+                    val latestCompleted = sessionState.utterances.lastOrNull {
+                        it.mtState == MtUiState.Final && !it.utterance.translatedText.isNullOrBlank()
+                    }
+                    LaunchedEffect(latestCompleted?.utterance?.id, latestCompleted?.utterance?.translatedText) {
+                        latestCompleted?.utterance?.let { utterance ->
+                            AudioCaptureService.updateSubtitle(
+                                this@MainActivity,
+                                utterance.sourceText,
+                                utterance.translatedText.orEmpty(),
+                            )
                         }
                     }
                     LaunchedEffect(diagnosticsVisible, audioRouteState) {
@@ -307,11 +357,15 @@ class MainActivity : ComponentActivity() {
                                     bluetoothRouteManager.select(RouteMode.PhoneMic)
                                     meetingLauncher.launch(projectionManager.createScreenCaptureIntent())
                                 } else if (it == MicrophoneMode.Phone) {
-                                    if (microphone == MicrophoneMode.Meeting) meetingCaptureSource?.close()
+                                    if (microphone == MicrophoneMode.Meeting) {
+                                        AudioCaptureService.useMicrophone(this@MainActivity)
+                                    }
                                     bluetoothRouteManager.select(RouteMode.PhoneMic)
                                     microphone = MicrophoneMode.Phone
                                 } else {
-                                    if (microphone == MicrophoneMode.Meeting) meetingCaptureSource?.close()
+                                    if (microphone == MicrophoneMode.Meeting) {
+                                        AudioCaptureService.useMicrophone(this@MainActivity)
+                                    }
                                     pendingBluetoothMode = it
                                     if (Build.VERSION.SDK_INT >= 31 &&
                                         checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
@@ -333,6 +387,19 @@ class MainActivity : ComponentActivity() {
                             onDiagnostics = {
                                 diagnosticsReporter.record("diagnostics_opened")
                                 diagnosticsVisible = true
+                            },
+                            overlayEnabled = overlayEnabled,
+                            onOverlayEnabledChange = { enabled ->
+                                if (!enabled) {
+                                    overlayEnabled = false
+                                    SubtitleOverlayService.hide(this@MainActivity)
+                                } else if (OverlayPermission.canDraw(this@MainActivity)) {
+                                    overlayEnabled = true
+                                } else {
+                                    overlayPermissionLauncher.launch(
+                                        OverlayPermission.settingsIntent(this@MainActivity),
+                                    )
+                                }
                             },
                             leAudioEnhancedAvailable = leAudioDetector.isSupported(),
                             meetingCaptureAvailable = true,
@@ -375,6 +442,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         captureStateJob?.cancel()
         captureStateJob = null
+        captureSourceModeJob?.cancel()
+        captureSourceModeJob = null
         captureBinder = null
         if (captureBound) unbindService(captureConnection)
         captureBound = false
