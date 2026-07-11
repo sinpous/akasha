@@ -1,0 +1,105 @@
+package dev.akasha.provider.openai
+
+import dev.akasha.core.model.AudioChunk
+import dev.akasha.provider.api.AsrEvent
+import dev.akasha.provider.api.AsrOptions
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+
+class OpenAiAsrProviderTest {
+    private lateinit var server: MockWebServer
+    @BeforeEach fun start() { server = MockWebServer().also { it.start() } }
+    @AfterEach fun stop() { server.shutdown() }
+
+    @Test
+    fun `uploads wav multipart and emits final`() = runTest {
+        server.enqueue(MockResponse().setBody("{\"text\":\"你好\"}"))
+        val events = provider().transcribe(flowOf(chunk(100)), AsrOptions()).toList()
+        assertEquals(AsrEvent.Final("你好", 100, 300, null), events.single())
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("RIFF"))
+        assertTrue(body.contains("whisper-test"))
+    }
+
+    @Test
+    fun `long segment emits one eager partial then final`() = runTest {
+        server.enqueue(MockResponse().setBody("{\"text\":\"部分\"}"))
+        server.enqueue(MockResponse().setBody("{\"data\":{\"text\":\"完整\"}}"))
+        val chunks = (0 until 21).map { chunk(it * 200L) }
+        val events = provider().transcribe(flowOf(*chunks.toTypedArray()), AsrOptions()).toList()
+        assertEquals(2, events.size)
+        assertTrue(events[0] is AsrEvent.Partial)
+        assertEquals("完整", (events[1] as AsrEvent.Final).text)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `realtime websocket sends packets and returns timestamped final`() = kotlinx.coroutines.runBlocking {
+        server.enqueue(
+            MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    if (text.contains("commit")) {
+                        webSocket.send("{\"type\":\"transcription.completed\",\"text\":\"实时\",\"final\":true}")
+                    }
+                }
+
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    webSocket.close(code, reason)
+                }
+            }),
+        )
+        val wsUrl = server.url("/realtime").toString()
+        val config = OpenAiConfig(
+            "asr-ws",
+            server.url("/v1/").toString(),
+            "key",
+            asrModel = "whisper-test",
+            realtimeWsUrl = wsUrl,
+        )
+
+        val events = OpenAiAsrProvider("asr-ws", config)
+            .transcribe(flowOf(chunk(500)), AsrOptions())
+            .toList()
+
+        assertEquals(AsrEvent.Final("实时", 500, 700, null), events.last())
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `failed realtime handshake automatically falls back to multipart`() = kotlinx.coroutines.runBlocking {
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setBody("{\"text\":\"降级成功\"}"))
+        val config = OpenAiConfig(
+            "asr-fallback",
+            server.url("/v1/").toString(),
+            "key",
+            asrModel = "whisper-test",
+            realtimeWsUrl = server.url("/realtime").toString(),
+        )
+
+        val events = OpenAiAsrProvider("asr-fallback", config)
+            .transcribe(flowOf(chunk(0)), AsrOptions())
+            .toList()
+
+        assertEquals(AsrEvent.Final("降级成功", 0, 200, null), events.single())
+        assertEquals(2, server.requestCount)
+    }
+
+    private fun provider(): OpenAiAsrProvider {
+        val config = OpenAiConfig("asr", server.url("/v1/").toString(), "key", asrModel = "whisper-test")
+        return OpenAiAsrProvider("asr", config)
+    }
+
+    private fun chunk(timestamp: Long) = AudioChunk(ByteArray(6_400), timestamp)
+}

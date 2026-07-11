@@ -28,4 +28,5 @@ data class AsrOptions(
     val language: String = "zh",
     val hotWords: List<String> = emptyList(),
     val enablePunctuation: Boolean = true,
+    val eagerPartial: Boolean = true,
 )
