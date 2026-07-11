@@ -16,6 +16,13 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"${providers.gradleProperty("distributionChannel").orElse("direct").get()}\"")
+    }
+
+    bundle {
+        abi { enableSplit = true }
+        density { enableSplit = true }
+        language { enableSplit = true }
     }
 
     buildFeatures {
@@ -57,5 +64,6 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     implementation(libs.okhttp)
+    implementation(libs.profileinstaller)
     debugImplementation(libs.compose.ui.tooling)
 }

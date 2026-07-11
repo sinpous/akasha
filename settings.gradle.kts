@@ -45,4 +45,5 @@ include(
     ":feature:session",
     ":feature:settings",
     ":feature:diagnostics",
+    ":benchmark",
 )
