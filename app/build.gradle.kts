@@ -6,6 +6,29 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val releaseStoreFile = providers.gradleProperty("akashaReleaseStoreFile")
+    .orElse(providers.environmentVariable("AKASHA_RELEASE_STORE_FILE"))
+    .orNull
+val releaseStorePassword = providers.gradleProperty("akashaReleaseStorePassword")
+    .orElse(providers.environmentVariable("AKASHA_RELEASE_STORE_PASSWORD"))
+    .orNull
+val releaseKeyAlias = providers.gradleProperty("akashaReleaseKeyAlias")
+    .orElse(providers.environmentVariable("AKASHA_RELEASE_KEY_ALIAS"))
+    .orNull
+val releaseKeyPassword = providers.gradleProperty("akashaReleaseKeyPassword")
+    .orElse(providers.environmentVariable("AKASHA_RELEASE_KEY_PASSWORD"))
+    .orNull
+val releaseSigningValues = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+)
+val hasProtectedReleaseSigning = releaseSigningValues.all { !it.isNullOrBlank() }
+check(releaseSigningValues.none { !it.isNullOrBlank() } || hasProtectedReleaseSigning) {
+    "Configure all four Akasha release-signing values or leave all of them unset."
+}
+
 android {
     namespace = "dev.akasha.app"
     compileSdk = 35
@@ -31,10 +54,22 @@ android {
         buildConfig = true
     }
 
+    val selectedReleaseSigningConfig = if (hasProtectedReleaseSigning) {
+        signingConfigs.create("protectedRelease") {
+            storeFile = file(requireNotNull(releaseStoreFile))
+            storePassword = requireNotNull(releaseStorePassword)
+            keyAlias = requireNotNull(releaseKeyAlias)
+            keyPassword = requireNotNull(releaseKeyPassword)
+        }
+    } else {
+        signingConfigs.getByName("debug")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = selectedReleaseSigningConfig
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

@@ -9,6 +9,6 @@
 - [ ] Confirm privacy notice, privacy-policy URL, Play Data safety answers, and third-party SDK disclosure.
 - [ ] Confirm sherpa-onnx, Silero, ONNX Runtime, and model licenses/attributions in the distribution.
 - [ ] Build each channel with `./gradlew bundleRelease -PdistributionChannel=<channel>` and retain mapping/native symbols.
-- [ ] Sign through the protected release keystore workflow; no signing material belongs in this repository.
+- [ ] Sign through the protected release keystore workflow documented in `docs/release/signing.md`; no signing material belongs in this repository, and the local debug-key fallback must not be promoted.
 
 Device-only evidence is mandatory for power, audio routing, foreground-service survival, and Bluetooth fallback KPIs.

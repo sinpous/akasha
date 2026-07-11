@@ -39,6 +39,8 @@ Verified:
 - Diagnostics now reports real ASR first-result and final-translation P50/P95 latency from bounded in-memory windows using the monotonic elapsed-realtime clock; no transcript or translation text enters the metrics path.
 - Realtime cloud ASR partial and final events now retain the first audio-chunk timestamp, preventing uptime-sized samples and ensuring both event types share one utterance key.
 - The diagnostics latency rows passed an API 35 Compose instrumentation test. Final S32 Debug and minified test-signed Release APKs both completed fresh cold starts with live PIDs, resumed activities, and empty crash buffers after five seconds; the Release package was not debuggable.
+- Gradle now produces an installable, signed `app-release.apk` directly. Protected release credentials take precedence when fully configured; a partial credential set fails configuration, while credential-free local builds explicitly use the Android development certificate.
+- The Gradle-signed S33 Release APK completed a fresh cold start in 1.06 seconds. Five seconds later its PID was alive, `MainActivity` remained resumed, the crash buffer was empty, and the package was not debuggable.
 
 Build evidence:
 
@@ -58,6 +60,9 @@ Build evidence:
 - Final S32 `./gradlew build checkModuleBoundaries --max-workers=2`: 2104 tasks, successful in 2m52s.
 - S32 Debug APK: v2 signed, SHA-256 `92b03f31168af82c9dc3eaac1660e495f1e608a732d3e0fff755eb4cdd05af02`.
 - S32 test-signed Release APK: v3 signed, SHA-256 `5f5db6acca0e0b323d96750d38f07e349e34767a1d59268747ab6c3c3da855ec`.
-- `scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release-test-signed.apk`: passed.
+- S33 `./gradlew :app:assembleRelease :app:assembleDebug --max-workers=2`: 1124 tasks, successful in 54s.
+- Final S33 `./gradlew build checkModuleBoundaries --max-workers=2`: 2105 tasks, successful in 1m36s.
+- S33 Gradle-signed Release APK: v2 signed, SHA-256 `b1f774ee4b35467b11fb255a894e70915e4f2d88bcef1b02620e7b0c2f4b3bc3`.
+- `scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release.apk`: passed.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.
