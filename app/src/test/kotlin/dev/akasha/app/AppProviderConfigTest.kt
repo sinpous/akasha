@@ -30,6 +30,46 @@ class AppProviderConfigTest {
         assertEquals("secret", config?.apiKey)
     }
 
+    @Test
+    fun `runtime rejects persisted public cleartext outside an explicit debug allowlist`() {
+        val keyedSettings = StubSettingsRepository(mapOf("ref" to "secret"))
+        val profile = profile("http://gateway.example:3001/v1", "ref")
+
+        assertNull(profile.toOpenAiConfig(keyedSettings))
+        assertNotNull(profile.toOpenAiConfig(keyedSettings, setOf("gateway.example")))
+        assertNull(
+            profile("http://gateway.example:3001/v1")
+                .toOpenAiConfig(StubSettingsRepository(), setOf("gateway.example")),
+        )
+    }
+
+    @Test
+    fun `runtime forwards the debug allowlist to a separate realtime host`() {
+        val profile = profile("https://api.example.com/v1", "ref").copy(
+            realtimeWsUrl = "ws://realtime-gateway.example/v1/realtime",
+        )
+
+        val config = profile.toOpenAiConfig(
+            StubSettingsRepository(mapOf("ref" to "secret")),
+            setOf("realtime-gateway.example"),
+        )
+
+        assertEquals("ws://realtime-gateway.example/v1/realtime", config?.realtimeWsUrl)
+    }
+
+    @Test
+    fun `realtime asr url reaches the transport config`() {
+        val profile = profile("https://api.example.com/v1", "ref").copy(
+            kind = ProviderKind.ASR,
+            kinds = setOf(ProviderKind.ASR),
+            realtimeWsUrl = "wss://api.example.com/v1/realtime",
+        )
+
+        val config = profile.toOpenAiConfig(StubSettingsRepository(mapOf("ref" to "secret")))
+
+        assertEquals("wss://api.example.com/v1/realtime", config?.realtimeWsUrl)
+    }
+
     private fun profile(baseUrl: String, apiKeyRef: String = "") = ProviderProfile(
         uuid = "provider",
         displayName = "Provider",

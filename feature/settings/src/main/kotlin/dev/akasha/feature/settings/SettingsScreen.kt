@@ -76,6 +76,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.akasha.core.common.NetworkEndpointPolicy
 import dev.akasha.core.datastore.BaseUrlValidation
 import dev.akasha.core.datastore.BaseUrlValidator
 import dev.akasha.core.datastore.ProbeResult
@@ -415,6 +416,7 @@ private fun ProviderEditPage(
                                         kinds = if (template.id == "custom") state.kinds else template.kinds,
                                         chatModel = if (template.id == "custom") state.chatModel else template.chatModel,
                                         asrModel = if (template.id == "custom") state.asrModel else template.asrModel,
+                                        realtimeWsUrl = if (template.id == "custom") state.realtimeWsUrl else "",
                                         ttsModel = if (template.id == "custom") state.ttsModel else template.ttsModel,
                                         ttsVoice = if (template.id == "custom") state.ttsVoice else template.ttsVoice,
                                     )
@@ -505,6 +507,20 @@ private fun ProviderEditPage(
                             stringResource(R.string.asr_model_required)
                         } else null,
                         onValueChange = { state = state.copy(asrModel = it) },
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = state.realtimeWsUrl,
+                        onValueChange = { state = state.copy(realtimeWsUrl = it) },
+                        label = { Text(stringResource(R.string.realtime_asr_url)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                        isError = validationError == R.string.invalid_realtime_asr_url,
+                        supportingText = if (validationError == R.string.invalid_realtime_asr_url) {
+                            { Text(stringResource(R.string.invalid_realtime_asr_url)) }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -1299,6 +1315,9 @@ internal fun validateConnectionEditor(editor: ProviderEditor, allowedCleartextHo
     editor.displayName.isBlank() -> R.string.provider_name_required
     BaseUrlValidator.validate(editor.baseUrl, allowedCleartextHosts) !is BaseUrlValidation.Valid -> R.string.invalid_base_url
     editor.kinds.isEmpty() -> R.string.capability_required
+    ProviderKind.ASR in editor.kinds && editor.realtimeWsUrl.isNotBlank() &&
+        !NetworkEndpointPolicy.isValidRealtimeWebSocketUrl(editor.realtimeWsUrl, allowedCleartextHosts) ->
+        R.string.invalid_realtime_asr_url
     else -> null
 }
 

@@ -1,5 +1,6 @@
 package dev.akasha.provider.openai
 
+import dev.akasha.core.common.NetworkEndpointPolicy
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -16,11 +17,21 @@ data class OpenAiConfig(
     val extraHeaders: Map<String, String> = emptyMap(),
     val certificatePins: Set<String> = emptySet(),
     val timeoutMs: Long = 30_000,
+    val allowedCleartextHosts: Set<String> = emptySet(),
 ) {
     init {
         require(id.isNotBlank())
         require(timeoutMs > 0)
-        baseUrl.toHttpUrl()
+        val parsedBaseUrl = baseUrl.toHttpUrl()
+        require(
+            parsedBaseUrl.scheme == "https" ||
+                NetworkEndpointPolicy.isCleartextHostAllowed(parsedBaseUrl.host, allowedCleartextHosts),
+        ) { "Base URL must use https, or http for an allowed cleartext host" }
+        realtimeWsUrl?.let { url ->
+            require(NetworkEndpointPolicy.isValidRealtimeWebSocketUrl(url, allowedCleartextHosts)) {
+                "Realtime ASR URL must use wss, or ws for an allowed cleartext host"
+            }
+        }
         require(extraHeaders.keys.none { it.equals("Authorization", ignoreCase = true) }) {
             "Authorization must be configured through apiKey"
         }

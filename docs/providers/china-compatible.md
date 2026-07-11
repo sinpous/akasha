@@ -34,6 +34,19 @@ Authoritative route documentation:
 Model availability and billing can change. Treat the model list returned for
 your account as authoritative rather than relying indefinitely on example IDs.
 
+## Optional realtime ASR
+
+If an OpenAI-compatible provider publishes a realtime transcription WebSocket,
+enable the ASR capability and enter that endpoint in **Realtime ASR WebSocket
+URL**. Public endpoints must use `wss://`; `ws://` is accepted only for local,
+private, or explicitly allowed Debug hosts. Leave the field blank for the
+standard VAD-segmented `/audio/transcriptions` path.
+
+Akasha attempts the realtime socket first and automatically falls back to the
+multipart transcription route when the handshake, stream, or final event
+fails. **Test connection** continues to probe the standard HTTP route, so a
+successful probe does not claim that an optional realtime endpoint exists.
+
 ## Chat-only gateway example
 
 For the supplied test gateway, use this only when testing a Debug build:

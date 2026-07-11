@@ -19,6 +19,7 @@ internal data class ProviderEditor(
     val kinds: Set<ProviderKind> = setOf(ProviderKind.CHAT),
     val chatModel: String = "",
     val asrModel: String = "",
+    val realtimeWsUrl: String = "",
     val ttsModel: String = "",
     val ttsVoice: String = "",
     val headers: List<HeaderField> = emptyList(),
@@ -34,6 +35,9 @@ internal data class ProviderEditor(
             kind = primaryKind,
             chatModel = chatModel.trim().ifEmpty { null },
             asrModel = asrModel.trim().ifEmpty { null },
+            realtimeWsUrl = realtimeWsUrl.trim().takeIf {
+                ProviderKind.ASR in kinds && it.isNotEmpty()
+            },
             ttsModel = ttsModel.trim().ifEmpty { null },
             ttsVoice = ttsVoice.trim().ifEmpty { null },
             extraHeaders = headers
@@ -55,6 +59,7 @@ internal data class ProviderEditor(
             kinds = profile.kinds,
             chatModel = profile.chatModel.orEmpty(),
             asrModel = profile.asrModel.orEmpty(),
+            realtimeWsUrl = profile.realtimeWsUrl.orEmpty(),
             ttsModel = profile.ttsModel.orEmpty(),
             ttsVoice = profile.ttsVoice.orEmpty(),
             headers = profile.extraHeaders.map { (key, value) -> HeaderField(key = key, value = value) },

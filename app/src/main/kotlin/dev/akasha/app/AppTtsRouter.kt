@@ -33,6 +33,7 @@ internal class AppTtsRouter(
     private val playback: TtsPlaybackController,
     private val systemProvider: TtsProvider,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val allowedCleartextHosts: Set<String> = emptySet(),
 ) : Closeable {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -74,7 +75,7 @@ internal class AppTtsRouter(
                 PlannedTtsType.Local -> TtsPlaybackRoute(localProvider.value, LOCAL_BILINGUAL_VOICE)
                 PlannedTtsType.Cloud -> {
                     val profile = route.profile ?: return@mapNotNull null
-                    val config = profile.toOpenAiConfig(settings) ?: return@mapNotNull null
+                    val config = profile.toOpenAiConfig(settings, allowedCleartextHosts) ?: return@mapNotNull null
                     OpenAiTtsProvider(profile.uuid, config).also(newCloudProviders::add).let { provider ->
                         TtsPlaybackRoute(
                             provider,

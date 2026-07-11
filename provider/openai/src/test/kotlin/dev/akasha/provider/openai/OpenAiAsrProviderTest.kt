@@ -3,6 +3,7 @@ package dev.akasha.provider.openai
 import dev.akasha.core.model.AudioChunk
 import dev.akasha.provider.api.AsrEvent
 import dev.akasha.provider.api.AsrOptions
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -100,7 +101,7 @@ class OpenAiAsrProviderTest {
                 }
             }),
         )
-        val wsUrl = server.url("/realtime").toString()
+        val wsUrl = server.webSocketUrl("/realtime")
         val config = OpenAiConfig(
             "asr-ws",
             server.url("/v1/").toString(),
@@ -127,7 +128,7 @@ class OpenAiAsrProviderTest {
             server.url("/v1/").toString(),
             "key",
             asrModel = "whisper-test",
-            realtimeWsUrl = server.url("/realtime").toString(),
+            realtimeWsUrl = server.webSocketUrl("/realtime"),
         )
 
         val events = OpenAiAsrProvider("asr-fallback", config)
@@ -138,10 +139,47 @@ class OpenAiAsrProviderTest {
         assertEquals(2, server.requestCount)
     }
 
+    @Test
+    fun `realtime websocket splits oversized input into exact 200ms packets`() = kotlinx.coroutines.runBlocking {
+        val packetSizes = CopyOnWriteArrayList<Int>()
+        server.enqueue(
+            MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                    packetSizes += bytes.size
+                    if (packetSizes.size == 2) {
+                        webSocket.send("{\"type\":\"transcription.completed\",\"text\":\"完成\",\"final\":true}")
+                    }
+                }
+
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    webSocket.close(code, reason)
+                }
+            }),
+        )
+        val config = OpenAiConfig(
+            "asr-ws-packets",
+            server.url("/v1/").toString(),
+            "key",
+            asrModel = "whisper-test",
+            realtimeWsUrl = server.webSocketUrl("/realtime"),
+        )
+        val input = AudioChunk(ByteArray(12_800), timestampMs = 100)
+
+        val events = OpenAiAsrProvider("asr-ws-packets", config)
+            .transcribe(flowOf(input), AsrOptions())
+            .toList()
+
+        assertEquals(listOf(6_400, 6_400), packetSizes.toList())
+        assertEquals(AsrEvent.Final("完成", 100, 500, null), events.last())
+    }
+
     private fun provider(): OpenAiAsrProvider {
         val config = OpenAiConfig("asr", server.url("/v1/").toString(), "key", asrModel = "whisper-test")
         return OpenAiAsrProvider("asr", config)
     }
 
     private fun chunk(timestamp: Long) = AudioChunk(ByteArray(6_400), timestamp)
+
+    private fun MockWebServer.webSocketUrl(path: String): String =
+        url(path).toString().replaceFirst("http://", "ws://")
 }

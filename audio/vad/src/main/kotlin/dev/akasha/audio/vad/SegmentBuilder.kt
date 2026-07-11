@@ -23,6 +23,7 @@ data class SegmentConfig(
 data class SegmentStep(
     val speechFrame: AudioChunk? = null,
     val segment: Segment? = null,
+    val segmentEnded: Boolean = false,
 )
 
 /** Stateful speech segmenter with pre-roll, silence termination and forced cuts. */
@@ -61,7 +62,7 @@ class SegmentBuilder(private val config: SegmentConfig = SegmentConfig()) {
         if (silenceMs < config.minSilenceMs) return SegmentStep(speechFrame = chunk)
         val segment = finish(forced = false)
         addPreRoll(chunk)
-        return SegmentStep(segment = segment)
+        return SegmentStep(segment = segment, segmentEnded = true)
     }
 
     /** Flushes a final active segment at end of input. */
@@ -80,7 +81,7 @@ class SegmentBuilder(private val config: SegmentConfig = SegmentConfig()) {
         if (chunk.timestampMs + chunk.durationMs - start < config.maxSegmentMs) {
             return SegmentStep(speechFrame = chunk)
         }
-        return SegmentStep(speechFrame = chunk, segment = finish(forced = true))
+        return SegmentStep(speechFrame = chunk, segment = finish(forced = true), segmentEnded = true)
     }
 
     private fun finish(forced: Boolean): Segment? {

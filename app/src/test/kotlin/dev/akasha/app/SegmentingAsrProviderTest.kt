@@ -5,6 +5,7 @@ import dev.akasha.core.model.AudioChunk
 import dev.akasha.provider.api.AsrEvent
 import dev.akasha.provider.api.AsrOptions
 import dev.akasha.provider.api.AsrProvider
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -32,6 +33,43 @@ class SegmentingAsrProviderTest {
         assertEquals(1, delegate.calls)
         assertEquals(260, delegate.received.single().durationMs)
         assertEquals(AsrEvent.Final("segment", 0, 260, null), events.single())
+        assertTrue(scorer.closed)
+    }
+
+    @Test
+    fun `realtime mode forwards frames before the vad segment closes`() = runTest {
+        val scorer = MarkerScorer()
+        val delegate = RecordingAsrProvider()
+        val provider = SegmentingAsrProvider({ scorer }, delegate, streamFrames = true)
+
+        val events = provider.transcribe(
+            flow {
+                repeat(13) { index -> emit(chunk(index * 20L, speech = true)) }
+                awaitCancellation()
+            },
+            AsrOptions(),
+        ).take(1).toList()
+
+        assertEquals(1, delegate.calls)
+        assertEquals(20, delegate.received.single().durationMs)
+        assertEquals(AsrEvent.Final("segment", 0, 20, null), events.single())
+        assertTrue(scorer.closed)
+    }
+
+    @Test
+    fun `realtime mode discards speech shorter than the vad minimum`() = runTest {
+        val scorer = MarkerScorer()
+        val delegate = RecordingAsrProvider()
+        val provider = SegmentingAsrProvider({ scorer }, delegate, streamFrames = true)
+        val frames = buildList {
+            repeat(10) { index -> add(chunk(index * 20L, speech = true)) }
+            repeat(30) { index -> add(chunk((index + 10) * 20L, speech = false)) }
+        }
+
+        val events = provider.transcribe(flow { frames.forEach { emit(it) } }, AsrOptions()).toList()
+
+        assertTrue(events.isEmpty())
+        assertEquals(0, delegate.calls)
         assertTrue(scorer.closed)
     }
 

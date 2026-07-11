@@ -54,6 +54,34 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun realtimeAsrWebSocketCanBeConfiguredAndSaved() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = FakeSettingsRepository()
+        compose.setContent {
+            MaterialTheme {
+                SettingsScreen(repository, ProviderProbe(OkHttpClient(), EmptyKeyStore()))
+            }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.add_provider)).performClick()
+        compose.onNodeWithText(context.getString(R.string.provider_name)).performTextInput("Realtime ASR")
+        compose.onNodeWithText(context.getString(R.string.base_url)).performTextInput("https://example.com/v1")
+        compose.onNodeWithText(context.getString(R.string.kind_asr)).performClick()
+        compose.onNodeWithText(context.getString(R.string.kind_chat)).performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(6)
+        compose.onNodeWithText(context.getString(R.string.asr_model)).performTextInput("asr-model")
+        compose.onNodeWithText(context.getString(R.string.realtime_asr_url))
+            .performTextInput("wss://example.com/v1/realtime")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(9)
+        compose.onNodeWithText(context.getString(R.string.save)).performClick()
+
+        compose.waitUntil(timeoutMillis = 5_000) { repository.savedProfiles.size == 1 }
+        val saved = repository.savedProfiles.single()
+        assertEquals(setOf(dev.akasha.core.model.ProviderKind.ASR), saved.kinds)
+        assertEquals("wss://example.com/v1/realtime", saved.realtimeWsUrl)
+    }
+
+    @Test
     fun offlinePublicProbeFinishesWithinOneAndHalfSeconds() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         compose.setContent {

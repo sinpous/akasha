@@ -68,6 +68,10 @@ Verified:
 - S17 Macrobenchmark now targets a minified, non-debuggable `benchmark` app variant instead of Debug. Its exported 500-sentence fixture activity exists only in that variant; the Release manifest contains neither the fixture nor its test data.
 - After a fresh benchmark-app install, setup matched and dismissed the English privacy acknowledgement before measurement. The API 35 cold-start Macrobenchmark then passed 10/10 iterations with `timeToInitialDisplayMs` 914.3 ms minimum, 973.1 ms median, and 1,093.7 ms maximum. The 500-sentence subtitle-scroll Macrobenchmark passed 5/5 iterations with a median 503 measured frames; emulator CPU frame duration was P50 21.4 ms and P95 34.5 ms.
 - AndroidX Benchmark was updated from 1.3.3 to 1.4.1 because the former unconditionally requested obsolete external-storage permission on API 35 before executing a test. The final S42 Release completed a 996 ms cold start; after acknowledging the fresh-install notice and granting microphone permission, its foreground service was active, PID `6295` remained alive, and crash/FATAL buffers were empty.
+- Optional realtime ASR is now configurable end to end: the provider editor persists the WebSocket URL through Proto DataStore, runtime mapping reaches the OpenAI-compatible transport, and removing the ASR capability clears the stale endpoint.
+- Public realtime endpoints require `wss://`; `ws://` is restricted to local, private, or explicitly allowed Debug hosts. Runtime revalidates persisted base and realtime URLs before provider, TTS, or RTT-probe construction, so a public cleartext profile saved by Debug cannot be reused by Release.
+- Realtime ASR begins forwarding frames once VAD confirms the minimum speech duration, before the segment closes. Short noise is discarded, full WebSocket packets are exactly 200 ms with only the final remainder shorter, and handshake, stream, or missing-final failures retain the multipart fallback.
+- The final S43 Release installed directly over existing app data and completed a 1.022-second cold start. Five seconds later PID `14416` was alive, `MainActivity` remained resumed, the microphone foreground service was active with type `0x80`, the crash buffer was empty, and the package was not debuggable.
 
 Build evidence:
 
@@ -145,5 +149,12 @@ Build evidence:
 - S42 Gradle-signed Release APK: v2 signed, SHA-256 `d9d4ebe700b89440d4ab17c61a7595b00ad95d0fc1982b4d75ba3adcdddd39f6`.
 - S42 Gradle-signed Release AAB: SHA-256 `2f245c758a75801c2443bd601a9423881533db49b07547d834e8de4c19be0d3b`.
 - S42 Release APK/AAB credential scans passed, and the Release manifest was verified to exclude `BenchmarkActivity`.
+- S43 provider editor, DataStore, endpoint-policy, app-runtime, realtime transport, and VAD-routing tests passed in Debug and Release variants. Coverage includes profile round trips, public-cleartext rejection, private/Debug exceptions, persisted-profile runtime revalidation, pre-segment frame delivery, short-noise suppression, exact 200 ms packets, and multipart fallback.
+- `:feature:settings:connectedDebugAndroidTest` passed 9/9 tests on API 35, including configuring and saving a secure realtime ASR WebSocket endpoint.
+- Final S43 `./gradlew build :app:bundleRelease checkModuleBoundaries --max-workers=2 --no-build-cache`: 2,225 tasks executed and succeeded in 6m8s, including the minified benchmark variant, Debug/Release tests, Lint, R8, four-ABI native builds, module boundaries, signed APKs, and the signed Release AAB.
+- S43 Debug APK: v2 signed, SHA-256 `2a14556161bd8ddd9369d05dfb6962a1873246237357abcdb725c7d428aaba40`.
+- S43 Gradle-signed Release APK: v2 signed, SHA-256 `4fdca7bc9352410e3b90266c7007615b70b14e8c8ef97d63fc79b4a4ee40ba4e`.
+- S43 Gradle-signed Release AAB: SHA-256 `acd7f3dbfaa38a39360b88283964ea994b6368e0c9fe577e7c99ec2aed4e7a2a`.
+- S43 Release APK/AAB and source-tree credential scans passed; no supplied test key or VLESS URI is present.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

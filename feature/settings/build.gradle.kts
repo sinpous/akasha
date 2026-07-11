@@ -1,6 +1,7 @@
 plugins { id("akasha.android.compose") }
 
 dependencies {
+    implementation(project(":core:common"))
     implementation(project(":core:datastore"))
     implementation(project(":core:model"))
     implementation(platform(libs.compose.bom))

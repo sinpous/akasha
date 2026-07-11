@@ -54,6 +54,7 @@
     <string name="provider_capabilities">服务能力</string>
     <string name="chat_model">对话模型</string>
     <string name="asr_model">识别模型</string>
+    <string name="realtime_asr_url">实时识别 WebSocket URL（可选）</string>
     <string name="tts_model">语音模型</string>
     <string name="tts_voice">音色</string>
     <string name="extra_headers">附加请求头</string>
@@ -63,6 +64,7 @@
     <string name="provider_enabled">启用此服务</string>
     <string name="test_connection">测试连接</string>
     <string name="invalid_base_url">请输入以 /v1 结尾的安全地址；HTTP 仅支持本机或私网</string>
+    <string name="invalid_realtime_asr_url">请输入 wss:// 地址；ws:// 仅支持本机或私网</string>
     <string name="provider_name_required">请输入显示名称</string>
     <string name="capability_required">至少选择一种服务能力</string>
     <string name="chat_model_required">请输入对话模型</string>

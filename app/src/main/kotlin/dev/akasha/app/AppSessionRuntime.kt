@@ -2,6 +2,8 @@ package dev.akasha.app
 
 import android.content.Context
 import dev.akasha.audio.vad.SherpaSileroVadScorer
+import dev.akasha.audio.vad.SegmentBuilder
+import dev.akasha.audio.vad.SegmentConfig
 import dev.akasha.audio.vad.VadPipeline
 import dev.akasha.audio.vad.VadScorer
 import dev.akasha.core.database.RoomExplanationSummaryStore
@@ -47,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,6 +58,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -67,6 +71,7 @@ class AppSessionRuntime(
     private val failureReporter: PipelineFailureReporter = PipelineFailureReporter { },
     private val terminologyEntries: StateFlow<List<GlossaryEntry>> = MutableStateFlow(emptyList()),
     private val localAsrInstaller: ModelInstaller? = null,
+    private val allowedCleartextHosts: Set<String> = emptySet(),
 ) : Closeable {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -119,9 +124,13 @@ class AppSessionRuntime(
         val asrProfile = enabled[policy.asrPrimary]?.takeIf { ProviderKind.ASR in it.kinds }
         val chatProfiles = (listOf(policy.chatPrimary) + policy.chatFallback)
             .distinct().mapNotNull(enabled::get).filter { ProviderKind.CHAT in it.kinds }
+        val validAsrProfile = asrProfile?.takeIf { it.toOpenAiConfig(settings, allowedCleartextHosts) != null }
+        val validChatProfiles = chatProfiles.filter {
+            it.chatModel?.isNotBlank() == true && it.toOpenAiConfig(settings, allowedCleartextHosts) != null
+        }
         val built = RuntimeResources(
-            asr = asrProfile?.toAsrProvider(),
-            llms = chatProfiles.mapNotNull(::toLlmProvider),
+            asr = validAsrProfile?.toAsrProvider(),
+            llms = validChatProfiles.mapNotNull(::toLlmProvider),
             localAsr = if (policy.asrFallbackToLocal) {
                 LocalAsrProvider.create(appContext, modelInstaller = localAsrInstaller)
             } else {
@@ -129,7 +138,7 @@ class AppSessionRuntime(
             },
             signals = AndroidRuntimeSignals(
                 appContext,
-                chatProfiles.firstOrNull()?.baseUrl ?: asrProfile?.baseUrl,
+                validChatProfiles.firstOrNull()?.baseUrl ?: validAsrProfile?.baseUrl,
             ),
         )
         resources = built
@@ -183,7 +192,11 @@ class AppSessionRuntime(
             }
         }
         val segmentedAsr = built.asr?.let { provider ->
-            SegmentingAsrProvider({ SherpaSileroVadScorer(appContext) }, provider)
+            SegmentingAsrProvider(
+                { SherpaSileroVadScorer(appContext) },
+                provider,
+                streamFrames = validAsrProfile?.realtimeWsUrl?.isNotBlank() == true,
+            )
         }
         built.segmentedAsr = segmentedAsr
         val runtime = SessionOrchestrator(
@@ -210,7 +223,7 @@ class AppSessionRuntime(
         )
         orchestrator = runtime
         val cloudAsrModel = built.asr?.let {
-            asrProfile?.asrModel?.takeIf(String::isNotBlank) ?: OpenAiAsrProvider.DEFAULT_ASR_MODEL
+            validAsrProfile?.asrModel?.takeIf(String::isNotBlank) ?: OpenAiAsrProvider.DEFAULT_ASR_MODEL
         }
         val localAsrModel = built.localAsr?.let { LocalAsrModels.ZIPFORMER_ZH_14M_MOBILE.id }
         stateJob = scope.launch {
@@ -239,10 +252,10 @@ class AppSessionRuntime(
     }
 
     private fun ProviderProfile.toAsrProvider(): OpenAiAsrProvider? =
-        toOpenAiConfig(settings)?.let { OpenAiAsrProvider(uuid, it) }
+        toOpenAiConfig(settings, allowedCleartextHosts)?.let { OpenAiAsrProvider(uuid, it) }
 
     private fun toLlmProvider(profile: ProviderProfile): LlmBackend? {
-        val config = profile.toOpenAiConfig(settings) ?: return null
+        val config = profile.toOpenAiConfig(settings, allowedCleartextHosts) ?: return null
         val model = profile.chatModel?.takeIf(String::isNotBlank) ?: return null
         return LlmBackend(OpenAiLlmProvider(profile.uuid, config), model)
     }
@@ -324,20 +337,73 @@ private class CloudExplanationRouter(
         route == MachineRoute.Cloud && agent?.submit(request) == true
 }
 
-/** Adapts continuous microphone input to the segment-at-a-time multipart cloud ASR contract. */
+/** Applies VAD before streaming realtime frames or uploading completed cloud ASR segments. */
 internal class SegmentingAsrProvider(
     private val scorerFactory: () -> VadScorer,
     private val delegate: AsrProvider,
+    private val streamFrames: Boolean = false,
+    private val segmentConfig: SegmentConfig = SegmentConfig(),
 ) : AsrProvider {
     override val id: String = delegate.id
     override val isOnline: Boolean = delegate.isOnline
 
-    override fun transcribe(audio: Flow<AudioChunk>, options: AsrOptions): Flow<AsrEvent> = channelFlow {
-        val outputs = VadPipeline(scorerFactory()).start(audio, this)
+    override fun transcribe(audio: Flow<AudioChunk>, options: AsrOptions): Flow<AsrEvent> =
+        if (streamFrames) transcribeStreaming(audio, options) else transcribeSegments(audio, options)
+
+    private fun transcribeSegments(audio: Flow<AudioChunk>, options: AsrOptions): Flow<AsrEvent> = channelFlow {
+        val outputs = VadPipeline(scorerFactory(), segmentConfig).start(audio, this)
         outputs.segments.collect { segment ->
             val chunk = AudioChunk(segment.pcm, segment.startMs, sampleRate = 16_000, channels = 1)
             delegate.transcribe(flowOf(chunk), options).collect { send(it) }
         }
+    }
+
+    private fun transcribeStreaming(audio: Flow<AudioChunk>, options: AsrOptions): Flow<AsrEvent> = channelFlow {
+        val scorer = scorerFactory()
+        val sessions = Channel<Channel<AudioChunk>>(Channel.UNLIMITED)
+        val worker = launch {
+            for (session in sessions) {
+                delegate.transcribe(session.receiveAsFlow(), options).collect { send(it) }
+            }
+        }
+        val builder = SegmentBuilder(segmentConfig)
+        val pendingFrames = mutableListOf<AudioChunk>()
+        var currentSession: Channel<AudioChunk>? = null
+        var confirmedSpeechMs = 0L
+        scorer.reset()
+        try {
+            audio.collect { chunk ->
+                val score = scorer.score(chunk)
+                val step = builder.accept(chunk, score)
+                step.speechFrame?.let { frame ->
+                    if (score >= segmentConfig.speechThreshold) confirmedSpeechMs += frame.durationMs
+                    val session = currentSession
+                    if (session != null) {
+                        session.send(frame)
+                    } else {
+                        pendingFrames += frame
+                        if (confirmedSpeechMs >= segmentConfig.minSpeechMs) {
+                            val opened = Channel<AudioChunk>(Channel.UNLIMITED)
+                            currentSession = opened
+                            sessions.send(opened)
+                            pendingFrames.forEach { opened.send(it) }
+                            pendingFrames.clear()
+                        }
+                    }
+                }
+                if (step.segmentEnded) {
+                    currentSession?.close()
+                    currentSession = null
+                    pendingFrames.clear()
+                    confirmedSpeechMs = 0L
+                }
+            }
+        } finally {
+            currentSession?.close()
+            sessions.close()
+            scorer.close()
+        }
+        worker.join()
     }
 
     override suspend fun warmUp(): Result<Unit> = delegate.warmUp()

@@ -33,6 +33,7 @@ data class ProviderProfile(
     val timeoutMs: Long = 30_000,
     val enabled: Boolean = true,
     val kinds: Set<ProviderKind> = setOf(kind),
+    val realtimeWsUrl: String? = null,
 )
 
 @Serializable

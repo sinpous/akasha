@@ -1,5 +1,6 @@
 package dev.akasha.core.datastore
 
+import dev.akasha.core.common.NetworkEndpointPolicy
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -13,25 +14,12 @@ object BaseUrlValidator {
         if (!url.encodedPath.endsWith("/v1") || url.encodedPath.endsWith("/v1/")) {
             return BaseUrlValidation.Invalid(BaseUrlError.MISSING_V1_SUFFIX)
         }
-        val explicitlyAllowed = allowedCleartextHosts.any { it.equals(url.host, ignoreCase = true) }
-        if (url.scheme != "https" && !(url.scheme == "http" && (isLocalOrPrivate(url.host) || explicitlyAllowed))) {
+        if (url.scheme != "https" &&
+            !(url.scheme == "http" && NetworkEndpointPolicy.isCleartextHostAllowed(url.host, allowedCleartextHosts))
+        ) {
             return BaseUrlValidation.Invalid(BaseUrlError.INSECURE_HTTP)
         }
         return BaseUrlValidation.Valid(url)
-    }
-
-    private fun isLocalOrPrivate(host: String): Boolean {
-        if (host.equals("localhost", ignoreCase = true) || host == "::1") return true
-        val octets = host.split('.').mapNotNull(String::toIntOrNull)
-        if (octets.size == 4 && octets.all { it in 0..255 }) {
-            return octets[0] == 10 ||
-                octets[0] == 127 ||
-                (octets[0] == 172 && octets[1] in 16..31) ||
-                (octets[0] == 192 && octets[1] == 168)
-        }
-        val lowercase = host.lowercase()
-        return lowercase.startsWith("fc") || lowercase.startsWith("fd") || lowercase.startsWith("fe8") ||
-            lowercase.startsWith("fe9") || lowercase.startsWith("fea") || lowercase.startsWith("feb")
     }
 }
 

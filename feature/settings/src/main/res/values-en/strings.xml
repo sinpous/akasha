@@ -54,6 +54,7 @@
     <string name="provider_capabilities">Capabilities</string>
     <string name="chat_model">Chat model</string>
     <string name="asr_model">ASR model</string>
+    <string name="realtime_asr_url">Realtime ASR WebSocket URL (optional)</string>
     <string name="tts_model">TTS model</string>
     <string name="tts_voice">Voice</string>
     <string name="extra_headers">Extra headers</string>
@@ -63,6 +64,7 @@
     <string name="provider_enabled">Enable this provider</string>
     <string name="test_connection">Test connection</string>
     <string name="invalid_base_url">Enter a secure URL ending in /v1; HTTP is limited to local or private networks</string>
+    <string name="invalid_realtime_asr_url">Enter a wss:// URL; ws:// is limited to local or private networks</string>
     <string name="provider_name_required">Enter a display name</string>
     <string name="capability_required">Select at least one capability</string>
     <string name="chat_model_required">Enter a chat model</string>

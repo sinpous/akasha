@@ -22,6 +22,7 @@ internal fun ProviderProfile.toProto(): ProviderProfileProto = ProviderProfilePr
         this@toProto.asrModel?.let(::setAsrModel)
         this@toProto.ttsModel?.let(::setTtsModel)
         this@toProto.ttsVoice?.let(::setTtsVoice)
+        this@toProto.realtimeWsUrl?.let(::setRealtimeWsUrl)
     }
     .build()
 
@@ -39,6 +40,7 @@ internal fun ProviderProfileProto.toDomain(): ProviderProfile = ProviderProfile(
     timeoutMs = timeoutMs,
     enabled = enabled,
     kinds = kindsList.takeIf { it.isNotEmpty() }?.mapTo(linkedSetOf()) { it.toDomain() } ?: setOf(kind.toDomain()),
+    realtimeWsUrl = if (hasRealtimeWsUrl()) realtimeWsUrl else null,
 )
 
 internal fun RoutingPolicy.toProto(): RoutingPolicyProto = RoutingPolicyProto.newBuilder()

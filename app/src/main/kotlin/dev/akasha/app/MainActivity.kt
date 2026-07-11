@@ -132,6 +132,7 @@ class MainActivity : ComponentActivity() {
             },
             terminologyEntries = terminologyEntries,
             localAsrInstaller = localAsrModels,
+            allowedCleartextHosts = debugCleartextHosts,
         )
     }
     private val systemTts by lazy { SystemTtsProvider(applicationContext) }
@@ -163,7 +164,13 @@ class MainActivity : ComponentActivity() {
         )
     }
     private val ttsRouter by lazy {
-        AppTtsRouter(applicationContext, settingsRepository, playbackController, systemTts)
+        AppTtsRouter(
+            applicationContext,
+            settingsRepository,
+            playbackController,
+            systemTts,
+            allowedCleartextHosts = debugCleartextHosts,
+        )
     }
     private val handledTranslations = mutableSetOf<String>()
     private val leAudioDetector by lazy { LeAudioCapabilityDetector(applicationContext) }

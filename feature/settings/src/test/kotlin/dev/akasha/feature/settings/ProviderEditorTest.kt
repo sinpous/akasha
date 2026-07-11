@@ -19,6 +19,7 @@ class ProviderEditorTest {
             kind = ProviderKind.CHAT,
             chatModel = "chat",
             asrModel = "asr",
+            realtimeWsUrl = "wss://example.com/v1/realtime",
             ttsModel = "tts",
             ttsVoice = "voice",
             extraHeaders = mapOf("X-Test" to "value"),
@@ -35,6 +36,8 @@ class ProviderEditorTest {
             displayName = "  Name  ",
             baseUrl = "  https://example.com/v1  ",
             chatModel = "  ",
+            realtimeWsUrl = "  wss://example.com/v1/realtime  ",
+            kinds = setOf(ProviderKind.CHAT, ProviderKind.ASR),
             headers = listOf(
                 HeaderField(key = " X-Test ", value = " value "),
                 HeaderField(key = " ", value = "ignored"),
@@ -46,6 +49,7 @@ class ProviderEditorTest {
         assertEquals("Name", profile.displayName)
         assertEquals("https://example.com/v1", profile.baseUrl)
         assertNull(profile.chatModel)
+        assertEquals("wss://example.com/v1/realtime", profile.realtimeWsUrl)
         assertEquals(mapOf("X-Test" to "value"), profile.extraHeaders)
         assertEquals(1_500, profile.timeoutMs)
     }
@@ -108,5 +112,32 @@ class ProviderEditorTest {
 
         assertNull(validateConnectionEditor(editor, emptySet()))
         assertEquals(R.string.chat_model_required, validateEditor(editor, emptySet()))
+    }
+
+    @Test
+    fun `realtime asr validation requires secure public or local cleartext websocket`() {
+        val editor = ProviderEditor(
+            displayName = "Realtime ASR",
+            baseUrl = "https://example.com/v1",
+            kinds = setOf(ProviderKind.ASR),
+            asrModel = "asr",
+        )
+
+        assertEquals(
+            R.string.invalid_realtime_asr_url,
+            validateEditor(editor.copy(realtimeWsUrl = "ws://example.com/realtime"), emptySet()),
+        )
+        assertNull(validateEditor(editor.copy(realtimeWsUrl = "wss://example.com/realtime"), emptySet()))
+        assertNull(validateEditor(editor.copy(realtimeWsUrl = "ws://127.0.0.1:9000/realtime"), emptySet()))
+    }
+
+    @Test
+    fun `realtime url is dropped when asr capability is disabled`() {
+        val profile = ProviderEditor(
+            kinds = setOf(ProviderKind.CHAT),
+            realtimeWsUrl = "wss://stale.example/realtime",
+        ).toProfile()
+
+        assertNull(profile.realtimeWsUrl)
     }
 }

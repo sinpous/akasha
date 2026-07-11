@@ -30,7 +30,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
-import okio.ByteString
+import okio.Buffer
 
 /** OpenAI-compatible multipart ASR with optional realtime WebSocket acceleration. */
 class OpenAiAsrProvider(
@@ -154,7 +154,7 @@ class OpenAiAsrProvider(
         private val opened = CompletableDeferred<Unit>()
         private val failed = CompletableDeferred<Throwable?>()
         private val events = Channel<AsrEvent>(Channel.UNLIMITED)
-        private val packet = ByteArrayOutputStream()
+        private val packet = Buffer()
         private val segmentStartMs = AtomicLong(UNSET_TIMESTAMP)
         private var socket: WebSocket? = null
 
@@ -167,9 +167,10 @@ class OpenAiAsrProvider(
         fun send(chunk: AudioChunk) {
             segmentStartMs.compareAndSet(UNSET_TIMESTAMP, chunk.timestampMs)
             packet.write(chunk.pcm)
-            if (packet.size() >= REALTIME_PACKET_BYTES) {
-                check(socket?.send(ByteString.of(*packet.toByteArray())) == true) { "Realtime ASR send failed" }
-                packet.reset()
+            while (packet.size >= REALTIME_PACKET_BYTES.toLong()) {
+                check(socket?.send(packet.readByteString(REALTIME_PACKET_BYTES.toLong())) == true) {
+                    "Realtime ASR send failed"
+                }
             }
         }
 
@@ -178,8 +179,8 @@ class OpenAiAsrProvider(
         }
 
         suspend fun finish(): List<AsrEvent> {
-            if (packet.size() > 0) socket?.send(ByteString.of(*packet.toByteArray()))
-            socket?.send("{\"type\":\"input_audio_buffer.commit\",\"language\":\"${options.language}\"}")
+            if (!packet.exhausted()) check(socket?.send(packet.readByteString()) == true)
+            check(socket?.send("{\"type\":\"input_audio_buffer.commit\",\"language\":\"${options.language}\"}") == true)
             withTimeoutOrNull(REALTIME_FINAL_TIMEOUT_MS) { failed.await() }
             return drain()
         }
