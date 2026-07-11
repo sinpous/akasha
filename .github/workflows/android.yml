@@ -2,6 +2,15 @@ name: Android CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      device_metrics_json:
+        description: Complete physical-device KPI JSON (use jq -c before submitting)
+        required: true
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   verify:
@@ -13,6 +22,17 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
-      - run: ./gradlew build bundleRelease --stacktrace
-      - run: scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release-unsigned.apk
+      - run: ./gradlew build :app:bundleRelease checkModuleBoundaries --stacktrace
+      - run: scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release.apk
+      - run: scripts/scan_release_secrets.sh app/build/outputs/bundle/release/app-release.aab
       - run: python3 -m unittest scripts/test_check_kpi.py
+
+  physical-device-kpi:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      DEVICE_METRICS_JSON: ${{ inputs.device_metrics_json }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enforce physical-device KPI thresholds
+        run: printf '%s' "$DEVICE_METRICS_JSON" | scripts/check_kpi.py -
