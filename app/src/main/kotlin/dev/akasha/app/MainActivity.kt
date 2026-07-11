@@ -24,6 +24,9 @@ import dev.akasha.core.datastore.EncryptedApiKeyStore
 import dev.akasha.core.datastore.ProviderProbe
 import dev.akasha.core.database.RoomSessionSnapshotStore
 import dev.akasha.feature.settings.SettingsScreen
+import dev.akasha.feature.diagnostics.DiagnosticsReporter
+import dev.akasha.feature.diagnostics.DiagnosticsScreen
+import dev.akasha.feature.diagnostics.DiagnosticsSnapshot
 import dev.akasha.feature.session.MicrophoneMode
 import dev.akasha.feature.session.SessionOutputMode
 import dev.akasha.feature.session.SessionScreen
@@ -38,6 +41,9 @@ class MainActivity : ComponentActivity() {
     }
     private val providerProbe by lazy { ProviderProbe(OkHttpClient(), apiKeyStore) }
     private val sessionStore by lazy { RoomSessionSnapshotStore.create(applicationContext) }
+    private val diagnosticsReporter by lazy {
+        DiagnosticsReporter(java.io.File(filesDir, "diagnostics/events.log"))
+    }
     private var pendingExport: String? = null
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val content = pendingExport
@@ -54,15 +60,34 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 Surface {
                     var settingsVisible by remember { mutableStateOf(false) }
+                    var diagnosticsVisible by remember { mutableStateOf(false) }
                     val routing by settingsRepository.observeRoutingPolicy().collectAsState(initial = null)
                     LaunchedEffect(routing?.offlineOnly) {
                         NetworkAccessPolicy.offlineOnly = routing?.offlineOnly ?: false
                     }
                     val privacyPrefs = remember { getSharedPreferences("privacy", MODE_PRIVATE) }
+                    var anonymousTelemetry by remember {
+                        mutableStateOf(privacyPrefs.getBoolean("anonymous_telemetry", false))
+                    }
                     var showPrivacyNotice by remember {
                         mutableStateOf(!privacyPrefs.getBoolean("third_party_notice_acknowledged", false))
                     }
-                    if (settingsVisible) {
+                    if (diagnosticsVisible) {
+                        BackHandler { diagnosticsVisible = false }
+                        DiagnosticsScreen(
+                            snapshot = DiagnosticsSnapshot(),
+                            onBack = { diagnosticsVisible = false },
+                            onExport = {
+                                pendingExport = diagnosticsReporter.export()
+                                exportLauncher.launch("akasha-diagnostics.log")
+                            },
+                            anonymousTelemetryEnabled = anonymousTelemetry,
+                            onAnonymousTelemetryChanged = {
+                                anonymousTelemetry = it
+                                privacyPrefs.edit().putBoolean("anonymous_telemetry", it).apply()
+                            },
+                        )
+                    } else if (settingsVisible) {
                         BackHandler { settingsVisible = false }
                         SettingsScreen(
                             repository = settingsRepository,
@@ -89,7 +114,10 @@ class MainActivity : ComponentActivity() {
                             onPaused = { paused = it },
                             onClarify = { _, _ -> Unit },
                             onSettings = { settingsVisible = true },
-                            onDiagnostics = { },
+                            onDiagnostics = {
+                                diagnosticsReporter.record("diagnostics_opened")
+                                diagnosticsVisible = true
+                            },
                         )
                     }
                     if (showPrivacyNotice) {

@@ -49,6 +49,7 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:database"))
     implementation(project(":feature:settings"))
+    implementation(project(":feature:diagnostics"))
     implementation(project(":feature:session"))
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
