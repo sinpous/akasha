@@ -21,7 +21,7 @@ data class RouteDecision(
     val reason: RouteReason,
 )
 
-enum class RouteReason { Normal, Privacy, WeakNetwork, Offline, LocalUnavailable, PowerOrThermal }
+enum class RouteReason { Normal, Privacy, WeakNetwork, Offline, LocalUnavailable, PowerOrThermal, ProviderFailure }
 
 /** Pure routing table for ASR, translation, and explanation timelines. */
 object RouteDecider {

@@ -39,7 +39,7 @@ class SessionOrchestrator(
     policy: StateFlow<dev.akasha.core.model.RoutingPolicy>,
     deviceStatus: StateFlow<DeviceStatus>,
     network: StateFlow<NetworkQuality>,
-    localModelReady: StateFlow<Boolean>,
+    private val localModelReady: StateFlow<Boolean>,
     batteryPercent: StateFlow<Int>,
     thermalThrottling: StateFlow<Boolean>,
     asrResolver: AsrRouteResolver,
@@ -52,6 +52,7 @@ class SessionOrchestrator(
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val speakerDiarizer = SessionSpeakerDiarizer()
+    private val forceLocalAsr = MutableStateFlow(false)
     private val mutableState = MutableStateFlow(SessionUiState())
     val state: StateFlow<SessionUiState> = mutableState.asStateFlow()
 
@@ -70,6 +71,13 @@ class SessionOrchestrator(
                 input.thermalThrottling,
             ),
         ) to input.deviceStatus
+    }.combine(forceLocalAsr) { (decision, device), forceLocal ->
+        val effective = if (
+            forceLocal && localModelReady.value && decision.asr != AsrRoute.Stop
+        ) {
+            decision.copy(asr = AsrRoute.Local, reason = RouteReason.ProviderFailure)
+        } else decision
+        effective to device
     }.distinctUntilChanged()
 
     private val asrEvents = decisions.flatMapLatest { (decision, device) ->
@@ -123,7 +131,12 @@ class SessionOrchestrator(
                         )
                     } else updateItem(key(event.startMs)) { it.copy(explainState = ExplainUiState.Disabled) }
                 }
-                is AsrEvent.Error -> Unit
+                is AsrEvent.Error -> {
+                    val route = mutableState.value.route?.asr
+                    if ((route == AsrRoute.Cloud || route == AsrRoute.CloudDegradedPartial) && localModelReady.value) {
+                        forceLocalAsr.value = true
+                    }
+                }
             }
         }
     }

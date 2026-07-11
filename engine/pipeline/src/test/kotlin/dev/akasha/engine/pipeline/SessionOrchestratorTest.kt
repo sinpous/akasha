@@ -4,6 +4,8 @@ import dev.akasha.core.database.SessionSnapshot
 import dev.akasha.core.database.SessionSnapshotStore
 import dev.akasha.core.database.SnapshotUtterance
 import dev.akasha.core.model.AudioChunk
+import dev.akasha.core.model.AsrError
+import dev.akasha.core.model.ProviderError
 import dev.akasha.core.model.RoutingPolicy
 import dev.akasha.engine.explanation.ExplanationEvent
 import dev.akasha.engine.explanation.ExplanationRequest
@@ -55,6 +57,31 @@ class SessionOrchestratorTest {
             listOf("cloud-100", "local-200"),
             orchestrator.state.value.utterances.map { it.utterance.sourceText },
         )
+        orchestrator.close()
+    }
+
+    @Test
+    fun `cloud provider failure switches a ready session to local asr`() = runTest {
+        val audio = MutableSharedFlow<AudioChunk>(extraBufferCapacity = 8)
+        val cloud = FailingAsrProvider()
+        val local = EchoAsrProvider("local", false, "local")
+        val orchestrator = orchestrator(
+            audio,
+            MutableStateFlow(NetworkQuality.Good),
+            InMemorySnapshots(),
+            cloud,
+            local,
+        )
+        runCurrent()
+
+        audio.emit(chunk(100))
+        runCurrent()
+        audio.emit(chunk(200))
+        runCurrent()
+
+        assertEquals(AsrRoute.Local, orchestrator.state.value.route?.asr)
+        assertEquals(RouteReason.ProviderFailure, orchestrator.state.value.route?.reason)
+        assertEquals(listOf("local-200"), orchestrator.state.value.utterances.map { it.utterance.sourceText })
         orchestrator.close()
     }
 
@@ -145,6 +172,23 @@ class SessionOrchestratorTest {
             audio.collect { chunk ->
                 emit(AsrEvent.Partial("$prefix-${chunk.timestampMs}", chunk.timestampMs))
                 emit(AsrEvent.Final("$prefix-${chunk.timestampMs}", chunk.timestampMs, chunk.timestampMs + 20, 1f))
+            }
+        }
+        override suspend fun warmUp() = Result.success(Unit)
+        override fun close() = Unit
+    }
+
+    private class FailingAsrProvider : AsrProvider {
+        override val id = "cloud-failure"
+        override val isOnline = true
+        override fun transcribe(audio: Flow<AudioChunk>, options: AsrOptions): Flow<AsrEvent> = flow {
+            audio.collect {
+                emit(
+                    AsrEvent.Error(
+                        AsrError(ProviderError.Code.NOT_FOUND, "ASR endpoint unavailable"),
+                        recoverable = false,
+                    ),
+                )
             }
         }
         override suspend fun warmUp() = Result.success(Unit)
