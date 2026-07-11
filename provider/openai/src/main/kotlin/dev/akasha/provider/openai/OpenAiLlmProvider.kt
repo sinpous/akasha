@@ -121,6 +121,9 @@ class OpenAiLlmProvider(
             put("stream", JsonPrimitive(request.stream))
             put("temperature", JsonPrimitive(request.temperature))
             request.maxTokens?.let { put("max_tokens", JsonPrimitive(it)) }
+            request.responseFormat?.let { format ->
+                put("response_format", buildJsonObject { put("type", JsonPrimitive(format)) })
+            }
             put("messages", buildJsonArray {
                 request.messages.forEach { message ->
                     add(buildJsonObject {

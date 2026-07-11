@@ -19,6 +19,7 @@ data class LlmRequest(
     val temperature: Float = 0.2f,
     val maxTokens: Int? = null,
     val stream: Boolean = true,
+    val responseFormat: String? = null,
 )
 
 sealed interface LlmDelta {

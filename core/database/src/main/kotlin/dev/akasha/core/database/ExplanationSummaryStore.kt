@@ -1,0 +1,85 @@
+package dev.akasha.core.database
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+
+/** Persisted explanation memory without original utterance text. */
+data class ExplanationSummary(
+    val utteranceId: String,
+    val summary: String,
+    val createdAtMs: Long,
+)
+
+/** Rolling explanation memory consumed by the T3 agent. */
+interface ExplanationSummaryStore {
+    /** Returns summaries oldest-to-newest, capped by [limit]. */
+    suspend fun recent(limit: Int = 10): List<ExplanationSummary>
+
+    /** Stores one summary and removes entries beyond the latest ten. */
+    suspend fun remember(summary: ExplanationSummary)
+}
+
+@Entity(tableName = "explanation_summaries", primaryKeys = ["utteranceId"])
+internal data class ExplanationSummaryEntity(
+    val utteranceId: String,
+    val summary: String,
+    val createdAtMs: Long,
+)
+
+@Dao
+internal interface ExplanationSummaryDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entity: ExplanationSummaryEntity)
+
+    @Query("SELECT * FROM explanation_summaries ORDER BY createdAtMs DESC LIMIT :limit")
+    suspend fun recent(limit: Int): List<ExplanationSummaryEntity>
+
+    @Query(
+        "DELETE FROM explanation_summaries WHERE utteranceId NOT IN " +
+            "(SELECT utteranceId FROM explanation_summaries ORDER BY createdAtMs DESC LIMIT :keep)",
+    )
+    suspend fun trimToLatest(keep: Int)
+}
+
+@Database(entities = [ExplanationSummaryEntity::class], version = 1, exportSchema = false)
+internal abstract class AkashaDatabase : RoomDatabase() {
+    abstract fun explanationSummaries(): ExplanationSummaryDao
+}
+
+/** Room implementation retaining only compact explanation summaries. */
+class RoomExplanationSummaryStore private constructor(private val dao: ExplanationSummaryDao) : ExplanationSummaryStore {
+    override suspend fun recent(limit: Int): List<ExplanationSummary> {
+        require(limit > 0)
+        return dao.recent(limit.coerceAtMost(MAX_SUMMARIES)).asReversed().map { entity ->
+            ExplanationSummary(entity.utteranceId, entity.summary, entity.createdAtMs)
+        }
+    }
+
+    override suspend fun remember(summary: ExplanationSummary) {
+        dao.insert(ExplanationSummaryEntity(summary.utteranceId, summary.summary, summary.createdAtMs))
+        dao.trimToLatest(MAX_SUMMARIES)
+    }
+
+    companion object {
+        private const val MAX_SUMMARIES = 10
+
+        /** Opens the application summary database. */
+        fun create(context: Context): RoomExplanationSummaryStore {
+            val database = Room.databaseBuilder(
+                context.applicationContext,
+                AkashaDatabase::class.java,
+                "akasha.db",
+            ).build()
+            return RoomExplanationSummaryStore(database.explanationSummaries())
+        }
+
+        internal fun fromDao(dao: ExplanationSummaryDao) = RoomExplanationSummaryStore(dao)
+    }
+}
