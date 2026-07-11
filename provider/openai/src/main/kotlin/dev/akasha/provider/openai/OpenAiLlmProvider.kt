@@ -88,6 +88,7 @@ class OpenAiLlmProvider(
             val root = json.parseToJsonElement(response.body?.string() ?: error("Missing response body")).jsonObject
             root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
                 ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+                ?.takeIf(String::isNotBlank)
                 ?: throw invalid("Missing completion content")
         }
     }

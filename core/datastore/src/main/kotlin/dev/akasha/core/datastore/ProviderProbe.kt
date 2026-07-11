@@ -8,8 +8,10 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -36,8 +38,13 @@ class ProviderProbe(
     client: OkHttpClient,
     private val apiKeyStore: ApiKeyStore,
     private val allowedCleartextHosts: Set<String> = emptySet(),
+    private val retryDelaysMs: List<Long> = DEFAULT_RETRY_DELAYS_MS,
 ) {
     private val client = client.newBuilder().addInterceptor(NetworkGuard.Global).build()
+
+    init {
+        require(retryDelaysMs.all { it >= 0 }) { "Probe retry delays must not be negative" }
+    }
 
     /** Probes [profile] and returns a structured result without exposing response bodies. */
     suspend fun probe(profile: ProviderProfile): ProbeResult = probe(profile, null)
@@ -51,12 +58,13 @@ class ProviderProbe(
                 val baseUrl = (validation as? BaseUrlValidation.Valid)?.url
                     ?: return@withContext ProbeResult.SchemaMismatch(elapsedMs(startNanos))
                 val request = buildRequest(profile, baseUrl, apiKeyOverride)
+                val timeoutMs = profile.timeoutMs.coerceAtLeast(1)
                 val callClient = client.newBuilder()
-                    .callTimeout(profile.timeoutMs.coerceAtLeast(1), TimeUnit.MILLISECONDS)
+                    .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                     .build()
-                callClient.newCall(request).await().use { response ->
-                    mapResponse(profile.kind, response, elapsedMs(startNanos))
-                }
+                withTimeoutOrNull(timeoutMs) {
+                    executeWithRetry(callClient, request, profile.kind, startNanos)
+                } ?: ProbeResult.Timeout(elapsedMs(startNanos))
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -65,6 +73,29 @@ class ProviderProbe(
         } catch (exception: Exception) {
             ProbeResult.Unexpected(exception.javaClass.simpleName, elapsedMs(startNanos))
         }
+    }
+
+    private suspend fun executeWithRetry(
+        callClient: OkHttpClient,
+        request: Request,
+        kind: ProviderKind,
+        startNanos: Long,
+    ): ProbeResult {
+        repeat(retryDelaysMs.size + 1) { attempt ->
+            try {
+                callClient.newCall(request).await().use { response ->
+                    if (!response.isTransientFailure() || attempt == retryDelaysMs.size) {
+                        return mapResponse(kind, response, elapsedMs(startNanos))
+                    }
+                }
+            } catch (io: IOException) {
+                if (attempt == retryDelaysMs.size) {
+                    return ProbeResult.Timeout(elapsedMs(startNanos))
+                }
+            }
+            delay(retryDelaysMs[attempt])
+        }
+        error("Probe retry loop completed without a result")
     }
 
     private fun buildRequest(profile: ProviderProfile, baseUrl: HttpUrl, apiKeyOverride: String?): Request {
@@ -115,6 +146,8 @@ class ProviderProbe(
             ProviderKind.TTS -> parseTts(response, latencyMs)
         }
     }
+
+    private fun Response.isTransientFailure(): Boolean = code == 429 || code >= 500
 
     private fun parseModels(response: Response, latencyMs: Long): ProbeResult = runCatching {
         val root = Json.parseToJsonElement(requireNotNull(response.body).readBoundedUtf8()).jsonObject
@@ -196,6 +229,7 @@ class ProviderProbe(
         const val WAV_HEADER_SIZE = 44
         val WAV_MEDIA_TYPE = "audio/wav".toMediaType()
         val JSON_MEDIA_TYPE = "application/json".toMediaType()
+        val DEFAULT_RETRY_DELAYS_MS = listOf(200L, 600L, 1_800L)
     }
 }
 

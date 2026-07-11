@@ -62,7 +62,7 @@ class ProviderEditorTest {
         assertFalse(providerTemplates.any { it.baseUrl.contains("key", ignoreCase = true) })
         val siliconFlow = providerTemplates.first { it.id == "siliconflow" }
         assertEquals(ProviderKind.entries.toSet(), siliconFlow.kinds)
-        assertEquals("Pro/zai-org/GLM-4.7", siliconFlow.chatModel)
+        assertEquals("Qwen/Qwen2.5-7B-Instruct", siliconFlow.chatModel)
         assertEquals("FunAudioLLM/SenseVoiceSmall", siliconFlow.asrModel)
         assertEquals("FunAudioLLM/CosyVoice2-0.5B", siliconFlow.ttsModel)
         assertTrue(siliconFlow.ttsVoice.startsWith("FunAudioLLM/CosyVoice2-0.5B:"))

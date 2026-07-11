@@ -54,6 +54,10 @@ Verified:
 - Starting a model download and immediately leaving Routing policy returned to a stable state, left the process alive, and produced no Akasha exception. Slow-download unit coverage confirms cancellation interrupts blocking OkHttp I/O instead of surfacing an `InterruptedIOException` as an app failure.
 - The official 54,344,380-byte Zipformer archive was fetched through an ephemeral test proxy, matched the pinned SHA-256 digest, and was removed after validation. With the verified model installed only in emulator test data, the real x86_64 sherpa JNI engine loaded and recognized the bundled 16 kHz Chinese WAV in 0.566 seconds.
 - The final S36 minified Release APK installed directly, completed a 959 ms cold start, and remained resumed with a live PID and empty crash buffer after five seconds. The package was not debuggable.
+- A fresh SiliconFlow audit reproduced transient upstream behavior without an Android crash: 2 of 10 un-retried chat requests returned HTTP 500, while SenseVoice ASR and CosyVoice TTS returned HTTP 200. Provider probes now retry HTTP 429, HTTP 5xx, and I/O failures inside one cancellation-safe 10-second total timeout.
+- The previous SiliconFlow chat template returned HTTP 403 (`Model disabled`). The replacement `Qwen/Qwen2.5-7B-Instruct` was present in the account model list and returned standard final `content`; reasoning-only responses with blank final content are now rejected as structured provider failures so routing can fall back.
+- An opt-in API 35 live-provider test passed six concurrent Chat/ASR/TTS probe rounds, 20 in-flight cancellation rounds, 12 real chat completions, and 12 configured-provider `MainActivity` background/foreground and recreation rounds with the microphone foreground service active. The one-time credential file and encrypted profile credential were removed, and the crash buffer remained empty.
+- The final S37 minified Release APK completed a 1.17-second cold start with a 41.6 MiB PSS. It then survived 2,000 package-scoped random input events with an unchanged PID, no crash, ANR, or abnormal exit, and a stable 41.3 MiB PSS.
 
 Build evidence:
 
@@ -97,5 +101,12 @@ Build evidence:
 - S36 Gradle-signed Release APK: v2 signed, SHA-256 `46718c96c3545e4780e8da6e45bc60d6bc8761701d531663a5bc4e0d79947016`.
 - S36 Gradle-signed Release AAB: SHA-256 `c93a334c8fcdeee121976d1a788d472f979dd1f7bd31cdbeb3780fee10a42b75`.
 - Release APK and AAB credential scans passed; the source-tree scan found no VLESS URI, supplied gateway token, or `sk-...` credential pattern.
+- S37 provider-probe, OpenAI provider, and settings tests passed in Debug and Release variants, including transient retry recovery/exhaustion and reasoning-only blank-content rejection.
+- The opt-in `SiliconFlowStabilityDeviceTest` passed on API 35 in 29.766 seconds after its live endpoint, cancellation, chat, foreground-service, and activity-lifecycle phases.
+- Final S37 `./gradlew build :app:bundleRelease checkModuleBoundaries --max-workers=2`: 2116 tasks succeeded in 2m38s, including Debug/Release tests, Lint, R8, signed APKs, and the signed Release AAB.
+- S37 Debug APK: v2 signed, SHA-256 `9dde697f0f9c547031a5d0ccaffc65ad36c17aad7d4d6c763029d874d17256cb`.
+- S37 Gradle-signed Release APK: v2 signed, SHA-256 `f197ee7402302ed99c34e417e4f9d846ec2e02e77fd2a4a31d930d9a3c395e4f`.
+- S37 Gradle-signed Release AAB: SHA-256 `3926945a3b4d0fb56ddbe10f791257443660c27573b3bb0e4402e367102afa40`.
+- Debug APK, Release APK, Release AAB, and source-tree credential scans passed; no one-time SiliconFlow credential or other supplied test secret remained.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

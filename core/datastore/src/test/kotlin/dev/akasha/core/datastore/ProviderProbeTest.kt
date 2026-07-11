@@ -32,7 +32,7 @@ class ProviderProbeTest {
         server = MockWebServer()
         server.start()
         keys = FakeApiKeyStore().apply { store("test-key", "ref") }
-        probe = ProviderProbe(OkHttpClient(), keys)
+        probe = ProviderProbe(OkHttpClient(), keys, retryDelaysMs = emptyList())
     }
 
     @AfterEach
@@ -102,6 +102,31 @@ class ProviderProbeTest {
         server.enqueue(MockResponse().setResponseCode(204))
         val empty = probe.probe(profile(ProviderKind.TTS)) as ProbeResult.EmptyResponse
         assertEquals(204, empty.statusCode)
+    }
+
+    @Test
+    fun `transient HTTP failures are retried before reporting success`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(MockResponse().setResponseCode(429))
+        server.enqueue(MockResponse().setBody("""{"data":[{"id":"recovered"}]}"""))
+        val retryingProbe = ProviderProbe(OkHttpClient(), keys, retryDelaysMs = listOf(0, 0))
+
+        val result = retryingProbe.probe(profile(ProviderKind.CHAT)) as ProbeResult.Ok
+
+        assertEquals(listOf("recovered"), result.models)
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test
+    fun `last transient response remains a structured failure`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(MockResponse().setResponseCode(503))
+        val retryingProbe = ProviderProbe(OkHttpClient(), keys, retryDelaysMs = listOf(0))
+
+        val result = retryingProbe.probe(profile(ProviderKind.CHAT)) as ProbeResult.ServerError
+
+        assertEquals(503, result.statusCode)
+        assertEquals(2, server.requestCount)
     }
 
     @Test

@@ -10,7 +10,7 @@ one HTTPS base URL:
 ```text
 Base URL:  https://api.siliconflow.cn/v1
 Kinds:     Chat, ASR, TTS
-Chat:      Pro/zai-org/GLM-4.7 (or another current model returned by /models)
+Chat:      Qwen/Qwen2.5-7B-Instruct (or another current model returned by /models)
 ASR:       FunAudioLLM/SenseVoiceSmall
 TTS:       FunAudioLLM/CosyVoice2-0.5B
 Voice:     FunAudioLLM/CosyVoice2-0.5B:anna

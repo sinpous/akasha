@@ -2,6 +2,7 @@ package dev.akasha.provider.openai
 
 import dev.akasha.core.model.ChatMessage
 import dev.akasha.core.model.ChatRole
+import dev.akasha.core.model.ProviderError
 import dev.akasha.provider.api.LlmDelta
 import dev.akasha.provider.api.LlmRequest
 import java.util.concurrent.TimeUnit
@@ -90,6 +91,19 @@ class OpenAiLlmProviderTest {
         val body = server.takeRequest().body.readUtf8()
         assertEquals(false, body.contains("person@example.com"))
         assertEquals(true, body.contains("[EMAIL]"))
+    }
+
+    @Test
+    fun `reasoning without final content is a structured failure`() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"choices":[{"message":{"content":"","reasoning_content":"internal"},"finish_reason":"length"}]}""",
+            ),
+        )
+
+        val error = provider().complete(request()).exceptionOrNull() as ProviderError
+
+        assertEquals(ProviderError.Code.INVALID_RESPONSE, error.code)
     }
 
     private fun provider(target: MockWebServer = server): OpenAiLlmProvider {
