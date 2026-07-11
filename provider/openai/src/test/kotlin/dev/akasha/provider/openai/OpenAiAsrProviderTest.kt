@@ -11,6 +11,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -67,9 +68,13 @@ class OpenAiAsrProviderTest {
     }
 
     @Test
-    fun `realtime websocket sends packets and returns timestamped final`() = kotlinx.coroutines.runBlocking {
+    fun `realtime websocket returns partial and final with capture timestamp`() = kotlinx.coroutines.runBlocking {
         server.enqueue(
             MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                    webSocket.send("{\"type\":\"transcription.delta\",\"text\":\"实时部分\"}")
+                }
+
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     if (text.contains("commit")) {
                         webSocket.send("{\"type\":\"transcription.completed\",\"text\":\"实时\",\"final\":true}")
@@ -94,6 +99,7 @@ class OpenAiAsrProviderTest {
             .transcribe(flowOf(chunk(500)), AsrOptions())
             .toList()
 
+        assertEquals(AsrEvent.Partial("实时部分", 500), events.first())
         assertEquals(AsrEvent.Final("实时", 500, 700, null), events.last())
         assertEquals(1, server.requestCount)
     }

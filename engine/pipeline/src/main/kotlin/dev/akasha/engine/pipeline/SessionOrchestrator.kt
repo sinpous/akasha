@@ -11,6 +11,7 @@ import dev.akasha.engine.translation.TranslationEvent
 import dev.akasha.provider.api.AsrEvent
 import dev.akasha.provider.api.AsrOptions
 import java.io.Closeable
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -46,6 +48,8 @@ class SessionOrchestrator(
     translationRouter: TranslationRouter,
     private val explanationRouter: ExplanationRouter,
     private val snapshots: SessionSnapshotStore,
+    private val latencyReporter: PipelineLatencyReporter = PipelineLatencyReporter { _, _ -> },
+    private val elapsedRealtimeNanos: () -> Long = android.os.SystemClock::elapsedRealtimeNanos,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val snapshotIntervalMs: Long = 5_000,
@@ -55,6 +59,8 @@ class SessionOrchestrator(
     private val forceLocalAsr = MutableStateFlow(false)
     private val mutableState = MutableStateFlow(SessionUiState())
     val state: StateFlow<SessionUiState> = mutableState.asStateFlow()
+    private val timedAsrKeys = linkedSetOf<String>()
+    private val translationStartedNanos = ConcurrentHashMap<String, Long>()
 
     private val inputs = combine(policy, deviceStatus, network, localModelReady, batteryPercent) {
             routing, device, quality, local, battery ->
@@ -87,7 +93,7 @@ class SessionOrchestrator(
             audio,
             AsrOptions(eagerPartial = decision.asr != AsrRoute.CloudDegradedPartial),
         )
-    }.shareIn(scope, SharingStarted.Eagerly, replay = 0)
+    }.onEach(::recordAsrTiming).shareIn(scope, SharingStarted.Eagerly, replay = 0)
 
     init {
         require(snapshotIntervalMs > 0)
@@ -192,6 +198,7 @@ class SessionOrchestrator(
     }
 
     private fun onTranslation(event: TranslationEvent) {
+        recordTranslationTiming(event)
         updateItem(event.key) { item ->
             when (event) {
                 is TranslationEvent.Started -> item.copy(mtState = if (event.isDraft) MtUiState.Draft else MtUiState.Pending)
@@ -207,6 +214,48 @@ class SessionOrchestrator(
                 is TranslationEvent.Dropped,
                 -> item.copy(mtState = MtUiState.Unavailable)
             }
+        }
+    }
+
+    private fun recordAsrTiming(event: AsrEvent) {
+        val startMs = when (event) {
+            is AsrEvent.Partial -> event.startMs
+            is AsrEvent.Final -> event.startMs
+            is AsrEvent.Error -> return
+        }
+        val id = key(startMs)
+        val now = elapsedRealtimeNanos()
+        if (timedAsrKeys.add(id)) {
+            val latestValidStartMs = now.coerceAtLeast(0) / NANOS_PER_MILLISECOND
+            val capturedNanos = startMs.coerceIn(0, latestValidStartMs) * NANOS_PER_MILLISECOND
+            latencyReporter.record(PipelineLatencyMetric.AsrFirstResult, (now - capturedNanos).coerceAtLeast(0))
+            while (timedAsrKeys.size > MAX_TIMED_UTTERANCES) {
+                timedAsrKeys.remove(timedAsrKeys.first())
+            }
+        }
+        if (event is AsrEvent.Final) {
+            translationStartedNanos[id] = now
+            if (translationStartedNanos.size > MAX_TIMED_UTTERANCES) {
+                translationStartedNanos.keys.firstOrNull()?.let(translationStartedNanos::remove)
+            }
+        }
+    }
+
+    private fun recordTranslationTiming(event: TranslationEvent) {
+        if (event.isDraft) return
+        when (event) {
+            is TranslationEvent.Completed -> translationStartedNanos.remove(event.key)?.let { started ->
+                latencyReporter.record(
+                    PipelineLatencyMetric.TranslationFinal,
+                    (elapsedRealtimeNanos() - started).coerceAtLeast(0),
+                )
+            }
+            is TranslationEvent.Dropped,
+            is TranslationEvent.Unavailable,
+            -> translationStartedNanos.remove(event.key)
+            is TranslationEvent.Started,
+            is TranslationEvent.Delta,
+            -> Unit
         }
     }
 
@@ -257,6 +306,8 @@ class SessionOrchestrator(
 
     private companion object {
         const val MAX_VISIBLE_UTTERANCES = 500
+        const val MAX_TIMED_UTTERANCES = 1_024
+        const val NANOS_PER_MILLISECOND = 1_000_000L
         const val RECOVERY_CONTEXT_MS = 30_000L
     }
 }

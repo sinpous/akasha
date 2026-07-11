@@ -36,6 +36,9 @@ Verified:
 - Fresh installs of the final S30 Debug and minified test-signed Release APKs both completed cold starts with `MainActivity` resumed. Five seconds later both PIDs were alive and both crash buffers were empty; the Release package was not debuggable.
 - Final Chinese utterances now expose a manual explanation action when the T3 cloud route is available. Requests use the existing non-blocking explanation queue, suppress duplicate taps while pending, and no longer leave non-triggering automatic requests stuck in `Pending`.
 - The manual explanation Compose action passed on the API 35 emulator, and final S31 Debug and minified test-signed Release APKs both completed fresh cold starts with live PIDs, resumed activities, and empty crash buffers after five seconds.
+- Diagnostics now reports real ASR first-result and final-translation P50/P95 latency from bounded in-memory windows using the monotonic elapsed-realtime clock; no transcript or translation text enters the metrics path.
+- Realtime cloud ASR partial and final events now retain the first audio-chunk timestamp, preventing uptime-sized samples and ensuring both event types share one utterance key.
+- The diagnostics latency rows passed an API 35 Compose instrumentation test. Final S32 Debug and minified test-signed Release APKs both completed fresh cold starts with live PIDs, resumed activities, and empty crash buffers after five seconds; the Release package was not debuggable.
 
 Build evidence:
 
@@ -51,6 +54,10 @@ Build evidence:
 - Final S31 `./gradlew build checkModuleBoundaries --max-workers=2`: 2104 tasks, successful in 2m32s.
 - S31 Debug APK: v2 signed, SHA-256 `750a7c03bc06e202b2ad829effc36c14ac0beb4f41effb4bd360b89f84669c4d`.
 - S31 test-signed Release APK: v3 signed, SHA-256 `e58d5dc695b71aec3accb189d5c4027e1390004e500ee7820b2244d0085c3414`.
+- `./gradlew :feature:diagnostics:connectedDebugAndroidTest --max-workers=2`: 1 S32 test, successful.
+- Final S32 `./gradlew build checkModuleBoundaries --max-workers=2`: 2104 tasks, successful in 2m52s.
+- S32 Debug APK: v2 signed, SHA-256 `92b03f31168af82c9dc3eaac1660e495f1e608a732d3e0fff755eb4cdd05af02`.
+- S32 test-signed Release APK: v3 signed, SHA-256 `5f5db6acca0e0b323d96750d38f07e349e34767a1d59268747ab6c3c3da855ec`.
 - `scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release-test-signed.apk`: passed.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

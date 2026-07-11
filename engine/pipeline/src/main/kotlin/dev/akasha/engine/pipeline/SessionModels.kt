@@ -15,6 +15,14 @@ enum class MtUiState { Pending, Draft, Final, Unavailable, Disabled }
 enum class ExplainUiState { Pending, Final, Unavailable, Disabled }
 enum class DeviceStatus { Ready, RouteChanging, Unavailable }
 
+/** Text-free latency measurements emitted by the live pipeline. */
+enum class PipelineLatencyMetric { AsrFirstResult, TranslationFinal }
+
+/** Receives monotonic-clock durations without exposing recognized or translated text. */
+fun interface PipelineLatencyReporter {
+    fun record(metric: PipelineLatencyMetric, durationNanos: Long)
+}
+
 data class SessionUtterance(
     val utterance: Utterance,
     val asrState: AsrUiState,

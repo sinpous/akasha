@@ -9,6 +9,10 @@ dependencies {
     implementation(libs.coroutines.core)
 
     testImplementation(libs.junit.jupiter)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
 
 tasks.withType<Test>().configureEach { useJUnitPlatform() }

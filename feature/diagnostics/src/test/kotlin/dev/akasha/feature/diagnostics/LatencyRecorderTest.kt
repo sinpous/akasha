@@ -15,4 +15,14 @@ class LatencyRecorderTest {
         assertEquals(10, recorder.percentile(50))
         assertEquals(19, recorder.percentile(95))
     }
+
+    @Test fun `direct nanosecond samples remain bounded`() {
+        val recorder = LatencyRecorder(capacity = 2)
+        recorder.recordNanos(10_000_000)
+        recorder.recordNanos(20_000_000)
+        recorder.recordNanos(30_000_000)
+
+        assertEquals(20, recorder.percentile(50))
+        assertEquals(30, recorder.percentile(95))
+    }
 }

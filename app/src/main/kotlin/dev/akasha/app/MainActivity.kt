@@ -319,6 +319,10 @@ class MainActivity : ComponentActivity() {
                                 is AudioRouteState.Paused -> getString(R.string.diagnostics_route_paused)
                             }
                             diagnosticsSnapshot = DiagnosticsSnapshot(
+                                asrFirstTokenP50Ms = runtimeDiagnostics.asrFirstResultP50Ms,
+                                asrFirstTokenP95Ms = runtimeDiagnostics.asrFirstResultP95Ms,
+                                translationP50Ms = runtimeDiagnostics.translationP50Ms,
+                                translationP95Ms = runtimeDiagnostics.translationP95Ms,
                                 droppedFrames = captureBinder?.droppedChunks?.value ?: 0,
                                 aecState = effects.aec.name,
                                 noiseSuppressionState = effects.noiseSuppressor.name,

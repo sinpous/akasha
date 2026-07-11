@@ -13,9 +13,13 @@ class LatencyRecorder(
 
     fun start(): Long = elapsedRealtimeNanos()
 
+    fun finish(startedNanos: Long): Long =
+        recordNanos((elapsedRealtimeNanos() - startedNanos).coerceAtLeast(0))
+
+    /** Adds an already measured monotonic-clock duration to the bounded sample set. */
     @Synchronized
-    fun finish(startedNanos: Long): Long {
-        val durationMs = ((elapsedRealtimeNanos() - startedNanos).coerceAtLeast(0) / 1_000_000)
+    fun recordNanos(durationNanos: Long): Long {
+        val durationMs = durationNanos.coerceAtLeast(0) / 1_000_000
         if (samples.size == capacity) samples.removeFirst()
         samples.addLast(durationMs)
         return durationMs

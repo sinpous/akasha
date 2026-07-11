@@ -157,6 +157,50 @@ class SessionOrchestratorTest {
         orchestrator.close()
     }
 
+    @Test
+    fun `latency reporter uses monotonic time and deduplicates terminal events`() = runTest {
+        val asrEvents = MutableSharedFlow<AsrEvent>(extraBufferCapacity = 4)
+        val translationEvents = MutableSharedFlow<TranslationEvent>(extraBufferCapacity = 4)
+        val reporter = RecordingLatencyReporter()
+        var nowNanos = 1_000_000_000L
+        val provider = ControlledAsrProvider(asrEvents)
+        val orchestrator = orchestrator(
+            audio = emptyFlow(),
+            network = MutableStateFlow(NetworkQuality.Good),
+            snapshots = InMemorySnapshots(),
+            cloud = provider,
+            local = provider,
+            translationRouter = TranslationRouter { _, _ -> translationEvents },
+            latencyReporter = reporter,
+            elapsedRealtimeNanos = { nowNanos },
+        )
+        runCurrent()
+
+        nowNanos = 1_150_000_000L
+        asrEvents.emit(AsrEvent.Partial("第一版", startMs = 1_000))
+        runCurrent()
+        nowNanos = 1_200_000_000L
+        asrEvents.emit(AsrEvent.Partial("第二版", startMs = 1_000))
+        runCurrent()
+        nowNanos = 1_300_000_000L
+        asrEvents.emit(AsrEvent.Final("定稿", 1_000, 1_250, null))
+        runCurrent()
+        nowNanos = 1_725_000_000L
+        val completed = TranslationEvent.Completed("utterance-1000", "定稿", false, "final")
+        translationEvents.emit(completed)
+        translationEvents.emit(completed)
+        runCurrent()
+
+        assertEquals(
+            listOf(
+                PipelineLatencyMetric.AsrFirstResult to 150_000_000L,
+                PipelineLatencyMetric.TranslationFinal to 425_000_000L,
+            ),
+            reporter.samples,
+        )
+        orchestrator.close()
+    }
+
     private fun TestScope.orchestrator(
         audio: Flow<AudioChunk>,
         network: MutableStateFlow<NetworkQuality>,
@@ -164,6 +208,9 @@ class SessionOrchestratorTest {
         cloud: AsrProvider,
         local: AsrProvider,
         explanationRouter: ExplanationRouter = NoOpExplanationRouter,
+        translationRouter: TranslationRouter? = null,
+        latencyReporter: PipelineLatencyReporter = PipelineLatencyReporter { _, _ -> },
+        elapsedRealtimeNanos: () -> Long = { testScheduler.currentTime * 1_000_000L },
     ) = SessionOrchestrator(
         audio = audio,
         policy = MutableStateFlow(POLICY),
@@ -179,18 +226,22 @@ class SessionOrchestratorTest {
                 AsrRoute.Stop -> null
             }
         },
-        translationRouter = TranslationRouter { events, route ->
-            if (route == MachineRoute.Disabled) emptyFlow() else events.filterIsInstance<AsrEvent.Final>().map { event ->
-                TranslationEvent.Completed(
-                    "utterance-${event.startMs}",
-                    event.text,
-                    false,
-                    "translated:${event.text}",
-                )
+        translationRouter = translationRouter ?: TranslationRouter { events, route ->
+            if (route == MachineRoute.Disabled) emptyFlow() else {
+                events.filterIsInstance<AsrEvent.Final>().map { event ->
+                    TranslationEvent.Completed(
+                        "utterance-${event.startMs}",
+                        event.text,
+                        false,
+                        "translated:${event.text}",
+                    )
+                }
             }
         },
         explanationRouter = explanationRouter,
         snapshots = snapshots,
+        latencyReporter = latencyReporter,
+        elapsedRealtimeNanos = elapsedRealtimeNanos,
         dispatcher = StandardTestDispatcher(testScheduler),
         snapshotIntervalMs = 5_000,
     )
@@ -246,6 +297,23 @@ class SessionOrchestratorTest {
 
         fun complete(utteranceId: String, summary: String) {
             check(mutableEvents.tryEmit(ExplanationEvent.Completed(utteranceId, Explanation(summary))))
+        }
+    }
+
+    private class ControlledAsrProvider(
+        private val events: Flow<AsrEvent>,
+    ) : AsrProvider {
+        override val id = "controlled"
+        override val isOnline = true
+        override fun transcribe(audio: Flow<AudioChunk>, options: AsrOptions) = events
+        override suspend fun warmUp() = Result.success(Unit)
+        override fun close() = Unit
+    }
+
+    private class RecordingLatencyReporter : PipelineLatencyReporter {
+        val samples = mutableListOf<Pair<PipelineLatencyMetric, Long>>()
+        override fun record(metric: PipelineLatencyMetric, durationNanos: Long) {
+            samples += metric to durationNanos
         }
     }
 

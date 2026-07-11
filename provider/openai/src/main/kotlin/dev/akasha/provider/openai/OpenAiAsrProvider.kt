@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -154,6 +155,7 @@ class OpenAiAsrProvider(
         private val failed = CompletableDeferred<Throwable?>()
         private val events = Channel<AsrEvent>(Channel.UNLIMITED)
         private val packet = ByteArrayOutputStream()
+        private val segmentStartMs = AtomicLong(UNSET_TIMESTAMP)
         private var socket: WebSocket? = null
 
         suspend fun open() {
@@ -163,6 +165,7 @@ class OpenAiAsrProvider(
         }
 
         fun send(chunk: AudioChunk) {
+            segmentStartMs.compareAndSet(UNSET_TIMESTAMP, chunk.timestampMs)
             packet.write(chunk.pcm)
             if (packet.size() >= REALTIME_PACKET_BYTES) {
                 check(socket?.send(ByteString.of(*packet.toByteArray())) == true) { "Realtime ASR send failed" }
@@ -199,7 +202,8 @@ class OpenAiAsrProvider(
                         ?: return
                     val final = root["final"]?.jsonPrimitive?.contentOrNull == "true" ||
                         root["type"]?.jsonPrimitive?.contentOrNull?.contains("completed") == true
-                    val timestamp = 0L
+                    val timestamp = segmentStartMs.get()
+                    if (timestamp == UNSET_TIMESTAMP) return
                     val speaker = root["speaker"]?.jsonPrimitive?.contentOrNull
                         ?: root["speaker_id"]?.jsonPrimitive?.contentOrNull
                     events.trySend(
@@ -240,6 +244,7 @@ class OpenAiAsrProvider(
         const val REALTIME_OPEN_TIMEOUT_MS = 3_000L
         const val REALTIME_FINAL_TIMEOUT_MS = 1_000L
         const val REALTIME_PACKET_BYTES = SAMPLE_RATE * 2 / 5
+        const val UNSET_TIMESTAMP = -1L
         val WAV_MEDIA_TYPE = "audio/wav".toMediaType()
     }
 

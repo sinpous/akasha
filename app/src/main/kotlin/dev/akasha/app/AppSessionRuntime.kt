@@ -21,6 +21,8 @@ import dev.akasha.engine.pipeline.DeviceStatus
 import dev.akasha.engine.pipeline.ExplanationRouter
 import dev.akasha.engine.pipeline.MachineRoute
 import dev.akasha.engine.pipeline.NetworkQuality
+import dev.akasha.engine.pipeline.PipelineLatencyMetric
+import dev.akasha.engine.pipeline.PipelineLatencyReporter
 import dev.akasha.engine.pipeline.SessionOrchestrator
 import dev.akasha.engine.pipeline.SessionUiState
 import dev.akasha.engine.translation.TranslationAgent
@@ -47,6 +49,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Builds the live provider graph from persisted settings and feeds captured audio into it. */
@@ -63,6 +66,8 @@ class AppSessionRuntime(
     val state: StateFlow<SessionUiState> = mutableState.asStateFlow()
     private val mutableDiagnostics = MutableStateFlow(AppRuntimeDiagnostics())
     internal val diagnostics: StateFlow<AppRuntimeDiagnostics> = mutableDiagnostics.asStateFlow()
+    private val latencyMetrics = AppLatencyMetrics()
+    private val latencyReporter = PipelineLatencyReporter(::recordLatency)
     private var graphJob: Job? = null
     private var orchestrator: SessionOrchestrator? = null
     private var stateJob: Job? = null
@@ -90,7 +95,14 @@ class AppSessionRuntime(
         closeGraph()
         if (policy == null) {
             mutableState.value = SessionUiState()
-            mutableDiagnostics.value = AppRuntimeDiagnostics()
+            mutableDiagnostics.update { current ->
+                current.copy(
+                    networkQuality = NetworkQuality.Offline,
+                    networkRttMs = null,
+                    batteryPercent = 100,
+                    thermalThrottling = false,
+                )
+            }
             return
         }
         val enabled = profiles.filter(ProviderProfile::enabled).associateBy(ProviderProfile::uuid)
@@ -115,7 +127,16 @@ class AppSessionRuntime(
                 built.signals.thermalThrottling,
             ) { network, rttMs, battery, thermal ->
                 AppRuntimeDiagnostics(network, rttMs, battery, thermal)
-            }.collect { mutableDiagnostics.value = it }
+            }.collect { signals ->
+                mutableDiagnostics.update { current ->
+                    current.copy(
+                        networkQuality = signals.networkQuality,
+                        networkRttMs = signals.networkRttMs,
+                        batteryPercent = signals.batteryPercent,
+                        thermalThrottling = signals.thermalThrottling,
+                    )
+                }
+            }
         }
 
         val cloudTranslation = TranslationAgent(
@@ -167,6 +188,7 @@ class AppSessionRuntime(
             translationRouter = AgentTranslationRouter(cloudTranslation, offlineTranslation),
             explanationRouter = explanationRouter,
             snapshots = snapshots,
+            latencyReporter = latencyReporter,
         )
         orchestrator = runtime
         stateJob = scope.launch { runtime.state.collect { mutableState.value = it } }
@@ -188,6 +210,18 @@ class AppSessionRuntime(
         val config = profile.toOpenAiConfig(settings) ?: return null
         val model = profile.chatModel?.takeIf(String::isNotBlank) ?: return null
         return LlmBackend(OpenAiLlmProvider(profile.uuid, config), model)
+    }
+
+    private fun recordLatency(metric: PipelineLatencyMetric, durationNanos: Long) {
+        val metrics = latencyMetrics.record(metric, durationNanos)
+        mutableDiagnostics.update { current ->
+            current.copy(
+                asrFirstResultP50Ms = metrics.asrFirstResultP50Ms,
+                asrFirstResultP95Ms = metrics.asrFirstResultP95Ms,
+                translationP50Ms = metrics.translationP50Ms,
+                translationP95Ms = metrics.translationP95Ms,
+            )
+        }
     }
 
     private data class LlmBackend(val provider: OpenAiLlmProvider, val model: String)
@@ -221,6 +255,10 @@ internal data class AppRuntimeDiagnostics(
     val networkRttMs: Long? = null,
     val batteryPercent: Int = 100,
     val thermalThrottling: Boolean = false,
+    val asrFirstResultP50Ms: Long? = null,
+    val asrFirstResultP95Ms: Long? = null,
+    val translationP50Ms: Long? = null,
+    val translationP95Ms: Long? = null,
 )
 
 private class CloudExplanationRouter(
