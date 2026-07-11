@@ -8,6 +8,7 @@
     <string name="no_explanation">解释会在需要时显示</string>
     <string name="phone_microphone">手机麦克风</string>
     <string name="headset_microphone">耳机麦克风</string>
+    <string name="le_audio_microphone">LE Audio</string>
     <string name="subtitle_only">仅字幕</string>
     <string name="tts_duck">播报并降低音乐音量</string>
     <string name="tts_pause">播报并暂停音乐</string>

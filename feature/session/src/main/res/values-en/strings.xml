@@ -8,6 +8,7 @@
     <string name="no_explanation">Context appears when needed</string>
     <string name="phone_microphone">Phone microphone</string>
     <string name="headset_microphone">Headset microphone</string>
+    <string name="le_audio_microphone">LE Audio</string>
     <string name="subtitle_only">Subtitles only</string>
     <string name="tts_duck">Speak and duck music</string>
     <string name="tts_pause">Speak and pause music</string>

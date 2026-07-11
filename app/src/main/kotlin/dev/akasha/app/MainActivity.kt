@@ -23,6 +23,7 @@ import dev.akasha.core.datastore.DataStoreSettingsRepository
 import dev.akasha.core.datastore.EncryptedApiKeyStore
 import dev.akasha.core.datastore.ProviderProbe
 import dev.akasha.core.database.RoomSessionSnapshotStore
+import dev.akasha.audio.route.LeAudioCapabilityDetector
 import dev.akasha.feature.settings.SettingsScreen
 import dev.akasha.feature.diagnostics.DiagnosticsReporter
 import dev.akasha.feature.diagnostics.DiagnosticsScreen
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
     }
     private val providerProbe by lazy { ProviderProbe(OkHttpClient(), apiKeyStore) }
     private val sessionStore by lazy { RoomSessionSnapshotStore.create(applicationContext) }
+    private val leAudioDetector by lazy { LeAudioCapabilityDetector(applicationContext) }
     private val diagnosticsReporter by lazy {
         DiagnosticsReporter(java.io.File(filesDir, "diagnostics/events.log"))
     }
@@ -118,6 +120,7 @@ class MainActivity : ComponentActivity() {
                                 diagnosticsReporter.record("diagnostics_opened")
                                 diagnosticsVisible = true
                             },
+                            leAudioEnhancedAvailable = leAudioDetector.isSupported(),
                         )
                     }
                     if (showPrivacyNotice) {

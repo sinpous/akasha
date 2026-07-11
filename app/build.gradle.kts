@@ -52,6 +52,7 @@ kotlin {
 
 dependencies {
     implementation(project(":audio:capture"))
+    implementation(project(":audio:route"))
     implementation(project(":core:datastore"))
     implementation(project(":core:common"))
     implementation(project(":core:database"))

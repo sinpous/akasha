@@ -70,7 +70,7 @@ import dev.akasha.engine.pipeline.MtUiState
 import dev.akasha.engine.pipeline.SessionUiState
 import dev.akasha.engine.pipeline.SessionUtterance
 
-enum class MicrophoneMode { Phone, Headset }
+enum class MicrophoneMode { Phone, Headset, LeAudio }
 enum class SessionOutputMode { SubtitleOnly, TtsWithDuck, TtsWithPause }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,8 +87,10 @@ fun SessionScreen(
     onSettings: () -> Unit,
     onDiagnostics: () -> Unit,
     modifier: Modifier = Modifier,
+    leAudioEnhancedAvailable: Boolean = false,
 ) {
     var confirmHeadset by remember { mutableStateOf(false) }
+    var pendingMicrophoneMode by remember { mutableStateOf(MicrophoneMode.Headset) }
     val context = LocalContext.current
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -116,9 +118,15 @@ fun SessionScreen(
                 microphoneMode,
                 outputMode,
                 paused,
-                onMicrophoneMode = { mode -> if (mode == MicrophoneMode.Headset) confirmHeadset = true else onMicrophoneMode(mode) },
+                onMicrophoneMode = { mode ->
+                    if (mode == MicrophoneMode.Phone) onMicrophoneMode(mode) else {
+                        pendingMicrophoneMode = mode
+                        confirmHeadset = true
+                    }
+                },
                 onOutputMode,
                 onPaused,
+                leAudioEnhancedAvailable,
             )
         },
     ) { padding ->
@@ -167,7 +175,7 @@ fun SessionScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmHeadset = false
-                    onMicrophoneMode(MicrophoneMode.Headset)
+                    onMicrophoneMode(pendingMicrophoneMode)
                 }) { Text(stringResource(R.string.continue_action)) }
             },
             dismissButton = {
@@ -282,6 +290,7 @@ private fun SessionControls(
     onMicrophoneMode: (MicrophoneMode) -> Unit,
     onOutputMode: (SessionOutputMode) -> Unit,
     onPaused: (Boolean) -> Unit,
+    leAudioEnhancedAvailable: Boolean,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -304,6 +313,14 @@ private fun SessionControls(
                         onClick = { onMicrophoneMode(MicrophoneMode.Headset) },
                         label = { Text(stringResource(R.string.headset_microphone)) },
                         leadingIcon = { Icon(Icons.Default.HeadsetMic, null) },
+                    )
+                }
+                if (leAudioEnhancedAvailable) item {
+                    FilterChip(
+                        selected = microphoneMode == MicrophoneMode.LeAudio,
+                        onClick = { onMicrophoneMode(MicrophoneMode.LeAudio) },
+                        label = { Text(stringResource(R.string.le_audio_microphone)) },
+                        leadingIcon = { Icon(Icons.Default.GraphicEq, null) },
                     )
                 }
                 item { OutputModeControl(outputMode, onOutputMode) }
