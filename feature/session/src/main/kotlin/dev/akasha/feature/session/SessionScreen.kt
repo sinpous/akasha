@@ -210,6 +210,14 @@ private fun SubtitlePane(
             items(items, key = { it.utterance.id }) { item ->
                 val text = if (source) item.utterance.sourceText else item.utterance.translatedText.orEmpty()
                 if (text.isNotEmpty()) {
+                    val speakerLabel = item.utterance.speakerLabel
+                    if (source && speakerLabel != null) {
+                        Text(
+                            speakerLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     Text(
                         text = text,
                         style = if (source) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,

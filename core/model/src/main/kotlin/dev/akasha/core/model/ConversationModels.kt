@@ -34,6 +34,7 @@ data class Utterance(
     val explanation: String? = null,
     val startMs: Long,
     val endMs: Long,
+    val speakerLabel: String? = null,
 ) {
     init {
         require(endMs >= startMs) { "endMs must not precede startMs" }

@@ -33,6 +33,28 @@ class OpenAiAsrProviderTest {
     }
 
     @Test
+    fun `multipart preserves optional cloud speaker id`() = runTest {
+        server.enqueue(MockResponse().setBody("{\"text\":\"你好\",\"speaker_id\":\"cloud-7\"}"))
+
+        val event = provider().transcribe(flowOf(chunk(100)), AsrOptions()).toList().single() as AsrEvent.Final
+
+        assertEquals("cloud-7", event.speakerId)
+    }
+
+    @Test
+    fun `multipart reads speaker id from segmented response`() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                "{\"text\":\"你好\",\"segments\":[{\"speaker\":\"cloud-8\",\"text\":\"你好\"}]}",
+            ),
+        )
+
+        val event = provider().transcribe(flowOf(chunk(100)), AsrOptions()).toList().single() as AsrEvent.Final
+
+        assertEquals("cloud-8", event.speakerId)
+    }
+
+    @Test
     fun `long segment emits one eager partial then final`() = runTest {
         server.enqueue(MockResponse().setBody("{\"text\":\"部分\"}"))
         server.enqueue(MockResponse().setBody("{\"data\":{\"text\":\"完整\"}}"))

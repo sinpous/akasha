@@ -20,7 +20,13 @@ interface AsrProvider {
 
 sealed interface AsrEvent {
     data class Partial(val text: String, val startMs: Long) : AsrEvent
-    data class Final(val text: String, val startMs: Long, val endMs: Long, val confidence: Float?) : AsrEvent
+    data class Final(
+        val text: String,
+        val startMs: Long,
+        val endMs: Long,
+        val confidence: Float?,
+        val speakerId: String? = null,
+    ) : AsrEvent
     data class Error(val cause: AsrError, val recoverable: Boolean) : AsrEvent
 }
 

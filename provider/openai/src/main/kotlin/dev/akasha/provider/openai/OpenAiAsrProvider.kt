@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -64,8 +65,8 @@ class OpenAiAsrProvider(
                     }.onFailure { realtimeUsable = false }
                 }
                 if (!realtimeUsable && options.eagerPartial && !snapshotSent && totalDurationMs > SNAPSHOT_MS) {
-                    val text = upload(chunks, options)
-                    emit(AsrEvent.Partial(text, chunks.first().timestampMs))
+                    val upload = upload(chunks, options)
+                    emit(AsrEvent.Partial(upload.text, chunks.first().timestampMs))
                     snapshotSent = true
                 }
             }
@@ -80,8 +81,8 @@ class OpenAiAsrProvider(
             val realtimeFinal = realtimeEvents?.also { events -> events.forEach { emit(it) } }
                 ?.filterIsInstance<AsrEvent.Final>()?.lastOrNull()
             if (realtimeFinal == null) {
-                val text = upload(chunks, options)
-                emit(AsrEvent.Final(text, start, end, confidence = null))
+                val upload = upload(chunks, options)
+                emit(AsrEvent.Final(upload.text, start, end, confidence = null, speakerId = upload.speakerId))
             }
         } catch (error: Exception) {
             emit(errorEvent(error))
@@ -98,7 +99,7 @@ class OpenAiAsrProvider(
         closed.set(true)
     }
 
-    private suspend fun upload(chunks: List<AudioChunk>, options: AsrOptions): String {
+    private suspend fun upload(chunks: List<AudioChunk>, options: AsrOptions): AsrUpload {
         val pcm = ByteArrayOutputStream().also { output -> chunks.forEach { output.write(it.pcm) } }.toByteArray()
         val model = config.asrModel
         val response = http.execute { multipartRequest(wav(pcm), options, model) }
@@ -111,9 +112,17 @@ class OpenAiAsrProvider(
             }
             val body = it.body?.string() ?: throw invalid("Missing ASR response body")
             val root = json.parseToJsonElement(body).jsonObject
-            root["text"]?.jsonPrimitive?.contentOrNull
+            val text = root["text"]?.jsonPrimitive?.contentOrNull
                 ?: (root["data"] as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull
                 ?: throw invalid("Missing ASR text")
+            val speaker = root["speaker"]?.jsonPrimitive?.contentOrNull
+                ?: root["speaker_id"]?.jsonPrimitive?.contentOrNull
+                ?: (root["data"] as? JsonObject)?.get("speaker")?.jsonPrimitive?.contentOrNull
+                ?: (root["segments"] as? JsonArray)?.firstOrNull()?.let { segment ->
+                    (segment as? JsonObject)?.get("speaker")?.jsonPrimitive?.contentOrNull
+                        ?: (segment as? JsonObject)?.get("speaker_id")?.jsonPrimitive?.contentOrNull
+                }
+            AsrUpload(text, speaker)
         }
     }
 
@@ -191,7 +200,12 @@ class OpenAiAsrProvider(
                     val final = root["final"]?.jsonPrimitive?.contentOrNull == "true" ||
                         root["type"]?.jsonPrimitive?.contentOrNull?.contains("completed") == true
                     val timestamp = 0L
-                    events.trySend(if (final) AsrEvent.Final(value, timestamp, timestamp, null) else AsrEvent.Partial(value, timestamp))
+                    val speaker = root["speaker"]?.jsonPrimitive?.contentOrNull
+                        ?: root["speaker_id"]?.jsonPrimitive?.contentOrNull
+                    events.trySend(
+                        if (final) AsrEvent.Final(value, timestamp, timestamp, null, speaker)
+                        else AsrEvent.Partial(value, timestamp),
+                    )
                     if (final && !failed.isCompleted) failed.complete(null)
                 }.onFailure { if (!failed.isCompleted) failed.complete(it) }
             }
@@ -228,4 +242,6 @@ class OpenAiAsrProvider(
         const val REALTIME_PACKET_BYTES = SAMPLE_RATE * 2 / 5
         val WAV_MEDIA_TYPE = "audio/wav".toMediaType()
     }
+
+    private data class AsrUpload(val text: String, val speakerId: String?)
 }

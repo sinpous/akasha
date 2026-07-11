@@ -51,6 +51,7 @@ class SessionOrchestrator(
     private val snapshotIntervalMs: Long = 5_000,
 ) : Closeable {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val speakerDiarizer = SessionSpeakerDiarizer()
     private val mutableState = MutableStateFlow(SessionUiState())
     val state: StateFlow<SessionUiState> = mutableState.asStateFlow()
 
@@ -97,14 +98,23 @@ class SessionOrchestrator(
         }
     }
 
-    override fun close() = scope.cancel()
+    override fun close() {
+        speakerDiarizer.close()
+        scope.cancel()
+    }
 
     private suspend fun collectAsr() {
         asrEvents.collect { event ->
             when (event) {
                 is AsrEvent.Partial -> upsertAsr(event.text, event.startMs, event.startMs, AsrUiState.Partial)
                 is AsrEvent.Final -> {
-                    upsertAsr(event.text, event.startMs, event.endMs, AsrUiState.Final)
+                    upsertAsr(
+                        event.text,
+                        event.startMs,
+                        event.endMs,
+                        AsrUiState.Final,
+                        speakerDiarizer.label(event.speakerId),
+                    )
                     val decision = mutableState.value.route
                     if (decision != null && decision.explanation != MachineRoute.Disabled) {
                         explanationRouter.submit(
@@ -118,14 +128,20 @@ class SessionOrchestrator(
         }
     }
 
-    private fun upsertAsr(text: String, startMs: Long, endMs: Long, asrState: AsrUiState) {
+    private fun upsertAsr(
+        text: String,
+        startMs: Long,
+        endMs: Long,
+        asrState: AsrUiState,
+        speakerLabel: String? = null,
+    ) {
         val id = key(startMs)
         mutableState.update { current ->
             val existing = current.utterances.indexOfFirst { it.utterance.id == id }
             val previous = current.utterances.getOrNull(existing)
             val item = SessionUtterance(
-                utterance = previous?.utterance?.copy(sourceText = text, endMs = endMs)
-                    ?: Utterance(id, text, startMs = startMs, endMs = endMs),
+                utterance = previous?.utterance?.copy(sourceText = text, endMs = endMs, speakerLabel = speakerLabel)
+                    ?: Utterance(id, text, startMs = startMs, endMs = endMs, speakerLabel = speakerLabel),
                 asrState = asrState,
                 mtState = if (asrState == AsrUiState.Final) MtUiState.Pending else previous?.mtState ?: MtUiState.Disabled,
                 explainState = if (asrState == AsrUiState.Final) {
