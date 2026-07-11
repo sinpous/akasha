@@ -16,6 +16,7 @@ internal fun ProviderProfile.toProto(): ProviderProfileProto = ProviderProfilePr
     .putAllExtraHeaders(extraHeaders)
     .setTimeoutMs(timeoutMs)
     .setEnabled(enabled)
+    .addAllKinds(kinds.map { it.toProto() })
     .apply {
         this@toProto.chatModel?.let(::setChatModel)
         this@toProto.asrModel?.let(::setAsrModel)
@@ -37,6 +38,7 @@ internal fun ProviderProfileProto.toDomain(): ProviderProfile = ProviderProfile(
     extraHeaders = extraHeadersMap,
     timeoutMs = timeoutMs,
     enabled = enabled,
+    kinds = kindsList.takeIf { it.isNotEmpty() }?.mapTo(linkedSetOf()) { it.toDomain() } ?: setOf(kind.toDomain()),
 )
 
 internal fun RoutingPolicy.toProto(): RoutingPolicyProto = RoutingPolicyProto.newBuilder()

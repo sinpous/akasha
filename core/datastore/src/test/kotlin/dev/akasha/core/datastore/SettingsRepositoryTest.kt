@@ -87,9 +87,11 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun `profile without key or reference is rejected`() = runTest {
+    fun `local profile without key is supported`() = runTest {
         val repository = repository(directory.resolve("invalid.pb").toFile(), FakeApiKeyStore())
-        assertTrue(repository.upsert(profile(apiKeyRef = "")).isFailure)
+        val stored = repository.upsert(profile(apiKeyRef = "")).getOrThrow()
+        assertTrue(stored.apiKeyRef.isEmpty())
+        assertEquals(stored, repository.observeProfiles().first().single())
     }
 
     private fun TestScope.repository(file: java.io.File, keys: ApiKeyStore): DataStoreSettingsRepository {

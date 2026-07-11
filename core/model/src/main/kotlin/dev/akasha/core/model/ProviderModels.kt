@@ -23,6 +23,7 @@ data class ProviderProfile(
     val extraHeaders: Map<String, String> = emptyMap(),
     val timeoutMs: Long = 30_000,
     val enabled: Boolean = true,
+    val kinds: Set<ProviderKind> = setOf(kind),
 )
 
 @Serializable

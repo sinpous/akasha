@@ -33,11 +33,14 @@ class ProviderProbe(
     private val apiKeyStore: ApiKeyStore,
 ) {
     /** Probes [profile] and returns a structured result without exposing response bodies. */
-    suspend fun probe(profile: ProviderProfile): ProbeResult {
+    suspend fun probe(profile: ProviderProfile): ProbeResult = probe(profile, null)
+
+    /** Probes an unsaved profile using an in-memory key that is never persisted. */
+    suspend fun probe(profile: ProviderProfile, apiKeyOverride: String?): ProbeResult {
         val startNanos = System.nanoTime()
         val baseUrl = (BaseUrlValidator.validate(profile.baseUrl) as? BaseUrlValidation.Valid)?.url
             ?: return ProbeResult.SchemaMismatch(elapsedMs(startNanos))
-        val request = buildRequest(profile, baseUrl)
+        val request = buildRequest(profile, baseUrl, apiKeyOverride)
         val callClient = client.newBuilder()
             .callTimeout(profile.timeoutMs.coerceAtLeast(1), TimeUnit.MILLISECONDS)
             .build()
@@ -55,7 +58,7 @@ class ProviderProbe(
         }
     }
 
-    private fun buildRequest(profile: ProviderProfile, baseUrl: HttpUrl): Request {
+    private fun buildRequest(profile: ProviderProfile, baseUrl: HttpUrl, apiKeyOverride: String?): Request {
         val builder = when (profile.kind) {
             ProviderKind.CHAT -> Request.Builder().url(baseUrl.appendPath("models")).get()
             ProviderKind.ASR -> {
@@ -81,7 +84,7 @@ class ProviderProbe(
                     .post(json.toRequestBody(JSON_MEDIA_TYPE))
             }
         }
-        apiKeyStore.get(profile.apiKeyRef)?.takeIf(String::isNotBlank)?.let { key ->
+        (apiKeyOverride ?: apiKeyStore.get(profile.apiKeyRef))?.takeIf(String::isNotBlank)?.let { key ->
             builder.header("Authorization", "Bearer $key")
         }
         profile.extraHeaders.forEach(builder::header)

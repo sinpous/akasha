@@ -23,6 +23,7 @@ message ProviderProfileProto {
   map<string, string> extra_headers = 10;
   int64 timeout_ms = 11;
   bool enabled = 12;
+  repeated ProviderKindProto kinds = 13;
 }
 
 message RoutingPolicyProto {

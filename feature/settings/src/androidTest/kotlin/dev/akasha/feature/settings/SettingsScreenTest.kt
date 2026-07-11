@@ -1,0 +1,69 @@
+package dev.akasha.feature.settings
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import dev.akasha.core.datastore.ApiKeyStore
+import dev.akasha.core.datastore.ProviderProbe
+import dev.akasha.core.datastore.SettingsRepository
+import dev.akasha.core.model.ProviderProfile
+import dev.akasha.core.model.RoutingPolicy
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import okhttp3.OkHttpClient
+import org.junit.Rule
+import org.junit.Test
+
+class SettingsScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun emptyListOpensProviderEditor() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = FakeSettingsRepository()
+        compose.setContent {
+            MaterialTheme {
+                SettingsScreen(repository, ProviderProbe(OkHttpClient(), EmptyKeyStore()))
+            }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.add_provider)).performClick()
+
+        compose.onNodeWithText(context.getString(R.string.provider_name)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.test_connection)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.save)).assertIsDisplayed()
+    }
+}
+
+private class FakeSettingsRepository : SettingsRepository {
+    private val profiles = MutableStateFlow<List<ProviderProfile>>(emptyList())
+    private val policy = MutableStateFlow<RoutingPolicy?>(null)
+
+    override fun observeProfiles(): Flow<List<ProviderProfile>> = profiles
+    override fun observeRoutingPolicy(): Flow<RoutingPolicy?> = policy
+    override suspend fun upsert(profile: ProviderProfile, apiKey: String?): Result<ProviderProfile> {
+        profiles.value = profiles.value.filterNot { it.uuid == profile.uuid } + profile
+        return Result.success(profile)
+    }
+    override suspend fun delete(uuid: String): Result<Unit> {
+        profiles.value = profiles.value.filterNot { it.uuid == uuid }
+        return Result.success(Unit)
+    }
+    override suspend fun setRoutingPolicy(policy: RoutingPolicy): Result<Unit> {
+        this.policy.value = policy
+        return Result.success(Unit)
+    }
+    override fun getApiKey(apiKeyRef: String): String? = null
+}
+
+private class EmptyKeyStore : ApiKeyStore {
+    override fun store(apiKey: String, reference: String?): String = reference.orEmpty()
+    override fun get(reference: String): String? = null
+    override fun delete(reference: String) = Unit
+    override fun clear() = Unit
+}

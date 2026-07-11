@@ -46,7 +46,7 @@ class DataStoreSettingsRepository(
         val keyReference = when {
             apiKey != null -> apiKeyStore.store(apiKey, profile.apiKeyRef)
             profile.apiKeyRef.isNotBlank() -> profile.apiKeyRef
-            else -> error("A profile requires an API key reference")
+            else -> ""
         }
         val storedProfile = profile.copy(apiKeyRef = keyReference)
         dataStore.updateData { state ->
@@ -80,13 +80,16 @@ class DataStoreSettingsRepository(
         private const val FILE_NAME = "akasha_settings.pb"
 
         /** Creates the production repository for [context]. */
-        fun create(context: Context): DataStoreSettingsRepository {
+        fun create(
+            context: Context,
+            apiKeyStore: ApiKeyStore = EncryptedApiKeyStore.create(context.applicationContext),
+        ): DataStoreSettingsRepository {
             val appContext = context.applicationContext
             val dataStore = DataStoreFactory.create(
                 serializer = SettingsStateSerializer,
                 produceFile = { appContext.dataStoreFile(FILE_NAME) },
             )
-            return DataStoreSettingsRepository(dataStore, EncryptedApiKeyStore.create(appContext))
+            return DataStoreSettingsRepository(dataStore, apiKeyStore)
         }
     }
 }

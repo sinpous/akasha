@@ -35,10 +35,13 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":core:datastore"))
+    implementation(project(":feature:settings"))
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
+    implementation(libs.okhttp)
     debugImplementation(libs.compose.ui.tooling)
 }
