@@ -20,6 +20,7 @@ androidx-test-core = "1.6.1"
 androidx-test-junit = "1.2.1"
 junit4 = "4.13.2"
 robolectric = "4.14.1"
+commons-compress = "1.28.0"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
@@ -49,6 +50,7 @@ androidx-test-core = { module = "androidx.test:core", version.ref = "androidx-te
 androidx-test-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-test-junit" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 
