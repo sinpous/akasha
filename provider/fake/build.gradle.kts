@@ -50,3 +50,7 @@ tasks.register<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
         }
     }
 }
+
+tasks.named("check") {
+    dependsOn("jacocoTestCoverageVerification")
+}

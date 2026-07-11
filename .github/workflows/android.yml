@@ -22,6 +22,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+      - run: scripts/test_module_boundaries.sh
       - run: ./gradlew build :app:bundleRelease checkModuleBoundaries --stacktrace
       - run: scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release.apk
       - run: scripts/scan_release_secrets.sh app/build/outputs/bundle/release/app-release.aab

@@ -1,0 +1,10 @@
+gradle.beforeProject { candidate ->
+    if (candidate.path == ":core:common") {
+        candidate.afterEvaluate {
+            candidate.dependencies.add(
+                "implementation",
+                candidate.project(":feature:session"),
+            )
+        }
+    }
+}
