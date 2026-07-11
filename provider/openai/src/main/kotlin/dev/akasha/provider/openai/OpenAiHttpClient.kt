@@ -25,8 +25,10 @@ class OpenAiHttpClient(
     baseClient: OkHttpClient = OkHttpClient(),
     private val retryPolicy: RetryPolicy = RetryPolicy(),
     private val pause: suspend (Long) -> Unit = { delay(it) },
+    networkGuard: NetworkGuard = NetworkGuard.Allow,
 ) {
     private val client = baseClient.newBuilder()
+        .addInterceptor(networkGuard)
         .callTimeout(config.timeoutMs, TimeUnit.MILLISECONDS)
         .build()
 
