@@ -82,6 +82,7 @@ import dev.akasha.core.datastore.ProbeResult
 import dev.akasha.core.datastore.ProviderProbe
 import dev.akasha.core.datastore.SettingsRepository
 import dev.akasha.core.model.BuiltInTtsProviderIds
+import dev.akasha.core.model.LocalAsrModelState
 import dev.akasha.core.model.LocalTranslationModelState
 import dev.akasha.core.model.ProviderKind
 import dev.akasha.core.model.ProviderProfile
@@ -112,6 +113,7 @@ fun SettingsScreen(
     onDeleteSessions: suspend () -> Unit = {},
     onExportSessions: () -> Unit = {},
     allowedCleartextHosts: Set<String> = emptySet(),
+    localAsrModelState: LocalAsrModelState = LocalAsrModelState.NotInstalled,
     localTranslationModelState: LocalTranslationModelState = LocalTranslationModelState.Unavailable,
     terminologyEntries: List<TerminologyUiEntry> = emptyList(),
     terminologySyncAvailable: Boolean = false,
@@ -124,6 +126,7 @@ fun SettingsScreen(
     onSaveTerminologySyncCredential: suspend (credential: String?) -> Result<Unit> = {
         Result.success(Unit)
     },
+    onPrepareLocalAsrModel: suspend () -> Result<Unit> = { Result.success(Unit) },
     onManageLocalTranslationModel: () -> Unit = {},
 ) {
     val profiles by repository.observeProfiles().collectAsState(initial = emptyList())
@@ -171,9 +174,11 @@ fun SettingsScreen(
             SettingsPage.ROUTING -> RoutingPolicyPage(
                 profiles = profiles,
                 initial = routingPolicy,
+                localAsrModelState = localAsrModelState,
                 localTranslationModelState = localTranslationModelState,
                 snackbar = snackbar,
                 onBack = { page = SettingsPage.LIST },
+                onPrepareLocalAsrModel = onPrepareLocalAsrModel,
                 onManageLocalTranslationModel = onManageLocalTranslationModel,
                 onSaved = {
                     repository.setRoutingPolicy(it).onSuccess { page = SettingsPage.LIST }
@@ -1006,9 +1011,11 @@ private fun TerminologyPage(
 private fun RoutingPolicyPage(
     profiles: List<ProviderProfile>,
     initial: RoutingPolicy?,
+    localAsrModelState: LocalAsrModelState,
     localTranslationModelState: LocalTranslationModelState,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
+    onPrepareLocalAsrModel: suspend () -> Result<Unit>,
     onManageLocalTranslationModel: () -> Unit,
     onSaved: suspend (RoutingPolicy) -> Result<Unit>,
 ) {
@@ -1039,6 +1046,8 @@ private fun RoutingPolicyPage(
     }
     val routingRequiredMessage = stringResource(R.string.routing_provider_required)
     val operationFailedMessage = stringResource(R.string.operation_failed)
+    val localAsrReadyMessage = stringResource(R.string.local_asr_ready)
+    val localAsrFailedMessage = stringResource(R.string.local_asr_prepare_failed)
 
     Scaffold(
         topBar = {
@@ -1091,6 +1100,16 @@ private fun RoutingPolicyPage(
             }
             item { SettingSwitch(stringResource(R.string.asr_fallback_local), asrFallback) { asrFallback = it } }
             item {
+                LocalAsrModelControl(localAsrModelState) {
+                    scope.launch {
+                        onPrepareLocalAsrModel().fold(
+                            onSuccess = { snackbar.showSnackbar(localAsrReadyMessage) },
+                            onFailure = { snackbar.showSnackbar(localAsrFailedMessage) },
+                        )
+                    }
+                }
+            }
+            item {
                 ProviderSelector(stringResource(R.string.tts_primary), ttsOptions, ttsPrimary) { ttsPrimary = it }
             }
             if (ttsPrimary != BuiltInTtsProviderIds.SYSTEM) {
@@ -1123,6 +1142,55 @@ private fun RoutingPolicyPage(
                         }
                     },
                 ) { Text(stringResource(R.string.save_routing)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalAsrModelControl(
+    state: LocalAsrModelState,
+    onPrepare: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.local_asr_model), style = MaterialTheme.typography.titleSmall)
+        Text(
+            stringResource(
+                when (state) {
+                    LocalAsrModelState.NotInstalled -> R.string.local_asr_not_installed
+                    LocalAsrModelState.WaitingForWifi -> R.string.local_asr_waiting_wifi
+                    LocalAsrModelState.Downloading -> R.string.local_asr_downloading
+                    LocalAsrModelState.Ready -> R.string.local_asr_ready
+                    LocalAsrModelState.Failed -> R.string.local_asr_failed
+                },
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (state != LocalAsrModelState.Ready) {
+            OutlinedButton(
+                enabled = state != LocalAsrModelState.Downloading,
+                onClick = onPrepare,
+            ) {
+                if (state == LocalAsrModelState.Downloading) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        if (state == LocalAsrModelState.NotInstalled) Icons.Default.Download else Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    stringResource(
+                        if (state == LocalAsrModelState.NotInstalled) {
+                            R.string.download_local_asr
+                        } else {
+                            R.string.retry_local_asr
+                        },
+                    ),
+                )
             }
         }
     }

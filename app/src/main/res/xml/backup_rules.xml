@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
+    <exclude domain="file" path="models/" />
     <exclude domain="sharedpref" path="akasha_api_keys.xml" />
     <exclude domain="sharedpref" path="privacy.xml" />
 </full-backup-content>

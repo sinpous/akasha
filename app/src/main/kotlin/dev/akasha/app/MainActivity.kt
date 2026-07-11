@@ -72,6 +72,7 @@ import dev.akasha.engine.translation.GlossaryEntry
 import dev.akasha.engine.translation.TerminologyRepository
 import dev.akasha.core.model.VoiceSpec
 import dev.akasha.provider.systemtts.SystemTtsProvider
+import dev.akasha.provider.localasr.LocalAsrModelController
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity() {
     private val providerProbe by lazy { ProviderProbe(OkHttpClient(), apiKeyStore, debugCleartextHosts) }
     private val sessionStore by lazy { RoomSessionSnapshotStore.create(applicationContext) }
     private val localTranslator by lazy { AndroidLocalMachineTranslator(applicationContext) }
+    private val localAsrModels by lazy { LocalAsrModelController.create(applicationContext) }
     private val terminologyRepository by lazy {
         TerminologyRepository(File(noBackupFilesDir, "terminology/glossary.json"))
     }
@@ -119,6 +121,7 @@ class MainActivity : ComponentActivity() {
                 telemetryController.record(it.toAnonymousErrorCode())
             },
             terminologyEntries = terminologyEntries,
+            localAsrInstaller = localAsrModels,
         )
     }
     private val systemTts by lazy { SystemTtsProvider(applicationContext) }
@@ -230,6 +233,7 @@ class MainActivity : ComponentActivity() {
                     val activeCaptureSource by captureSourceMode.collectAsState()
                     val sessionState by sessionRuntime.state.collectAsState()
                     val runtimeDiagnostics by sessionRuntime.diagnostics.collectAsState()
+                    val localAsrModelState by localAsrModels.state.collectAsState()
                     val localTranslationModelState by localTranslator.modelState.collectAsState()
                     val notificationPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
@@ -437,6 +441,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             allowedCleartextHosts = debugCleartextHosts,
+                            localAsrModelState = localAsrModelState,
                             localTranslationModelState = localTranslationModelState,
                             terminologyEntries = activeTerminology.map { entry ->
                                 TerminologyUiEntry(entry.source, entry.target)
@@ -448,6 +453,7 @@ class MainActivity : ComponentActivity() {
                             onDeleteTerminology = ::deleteTerminology,
                             onSyncTerminology = ::syncTerminology,
                             onSaveTerminologySyncCredential = ::saveTerminologySyncCredential,
+                            onPrepareLocalAsrModel = { localAsrModels.prepare() },
                             onManageLocalTranslationModel = {
                                 if (!localTranslator.openModelSettings()) {
                                     Toast.makeText(

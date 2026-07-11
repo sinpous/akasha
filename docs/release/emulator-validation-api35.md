@@ -50,6 +50,10 @@ Verified:
 - The original TTS probe reproduced `NetworkOnMainThreadException`: the OkHttp callback resumed on the Compose dispatcher before the streaming body read. Probe request construction and response consumption now run on `Dispatchers.IO`; callback cancellation uses cancellation-safe continuation resumption, JSON bodies are bounded to 2 MiB, TTS reads only the first byte, and HTTP 429/5xx/rejection/empty-body failures have separate UI states.
 - Returning from the provider editor immediately after starting a combined probe cancelled the request without terminating the process or adding a crash record. The temporary credential and app test data were then cleared.
 - Final S35 Debug and minified Release APKs both completed user-level uninstall, fresh install, and cold start. Five seconds later their PIDs were alive, their activities remained resumed, both crash buffers were empty, and the Release package was not debuggable.
+- Offline ASR now exposes a shared installation lifecycle in Routing policy: not installed, waiting for validated Wi-Fi, downloading, ready, and failed. A retry and the session warm-up share one serialized controller, while model caches are excluded from backup and device transfer.
+- Starting a model download and immediately leaving Routing policy returned to a stable state, left the process alive, and produced no Akasha exception. Slow-download unit coverage confirms cancellation interrupts blocking OkHttp I/O instead of surfacing an `InterruptedIOException` as an app failure.
+- The official 54,344,380-byte Zipformer archive was fetched through an ephemeral test proxy, matched the pinned SHA-256 digest, and was removed after validation. With the verified model installed only in emulator test data, the real x86_64 sherpa JNI engine loaded and recognized the bundled 16 kHz Chinese WAV in 0.566 seconds.
+- The final S36 minified Release APK installed directly, completed a 959 ms cold start, and remained resumed with a live PID and empty crash buffer after five seconds. The package was not debuggable.
 
 Build evidence:
 
@@ -85,5 +89,13 @@ Build evidence:
 - S35 Debug APK: v2 signed, SHA-256 `62e2dcc1da7c5edeefcb0fb3cabfda9f2913464f11faf64bfaa504cf45409870`.
 - S35 Gradle-signed Release APK: v2 signed, SHA-256 `9de10bb1e5996ac2f2519e91b4c53c154f90304e4bc59d05797e7e25c9edd78c`.
 - `scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release.apk`: passed; additional source and Debug/Release APK key-pattern scans found no embedded test credential.
+- S36 local-ASR unit coverage: 14 tests passed in both Debug and Release variants, including state transitions, Wi-Fi-policy retry, corrupt-marker recovery, checksum/path validation, resumable range handling, and cancellation of a throttled download.
+- `./gradlew :feature:settings:connectedDebugAndroidTest --max-workers=2`: 6 S36 settings tests passed on API 35.
+- `./gradlew :app:connectedDebugAndroidTest --max-workers=2`: 4 S36 app tests passed with zero skips, including real local-ASR JNI inference against the verified official model.
+- Final post-review S36 `./gradlew build :app:bundleRelease checkModuleBoundaries --max-workers=2`: 2116 tasks succeeded in 1m41s, including Debug/Release tests, Lint, R8, signed APKs, and the signed Release AAB. The earlier non-incremental run succeeded in 3m21s.
+- S36 Debug APK: v2 signed, SHA-256 `3e380930244bf556eae35326dc069249c531b631049ca45c95837f18178f5fec`.
+- S36 Gradle-signed Release APK: v2 signed, SHA-256 `46718c96c3545e4780e8da6e45bc60d6bc8761701d531663a5bc4e0d79947016`.
+- S36 Gradle-signed Release AAB: SHA-256 `c93a334c8fcdeee121976d1a788d472f979dd1f7bd31cdbeb3780fee10a42b75`.
+- Release APK and AAB credential scans passed; the source-tree scan found no VLESS URI, supplied gateway token, or `sk-...` credential pattern.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

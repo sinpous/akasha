@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.akasha.core.datastore.ApiKeyStore
 import dev.akasha.core.datastore.ProviderProbe
 import dev.akasha.core.datastore.SettingsRepository
+import dev.akasha.core.model.LocalAsrModelState
 import dev.akasha.core.model.LocalTranslationModelState
 import dev.akasha.core.model.ProviderProfile
 import dev.akasha.core.model.RoutingPolicy
@@ -76,6 +77,32 @@ class SettingsScreenTest {
 
         compose.onNodeWithText(context.getString(R.string.local_translation_ready)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.manage_local_translation)).assertIsDisplayed()
+    }
+
+    @Test
+    fun routingShowsLocalAsrFailureAndRetries() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        var attempts = 0
+        compose.setContent {
+            MaterialTheme {
+                SettingsScreen(
+                    FakeSettingsRepository(),
+                    ProviderProbe(OkHttpClient(), EmptyKeyStore()),
+                    localAsrModelState = LocalAsrModelState.Failed,
+                    onPrepareLocalAsrModel = {
+                        attempts++
+                        Result.failure(IllegalStateException("offline"))
+                    },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.routing_title)).performClick()
+        compose.onNodeWithText(context.getString(R.string.local_asr_failed)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.retry_local_asr)).performClick()
+
+        compose.waitForIdle()
+        assertEquals(1, attempts)
     }
 
     @Test

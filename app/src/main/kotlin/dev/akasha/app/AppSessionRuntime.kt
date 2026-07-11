@@ -40,6 +40,7 @@ import dev.akasha.provider.openai.OpenAiAsrProvider
 import dev.akasha.provider.openai.OpenAiLlmProvider
 import dev.akasha.provider.localasr.LocalAsrProvider
 import dev.akasha.provider.localasr.LocalAsrModels
+import dev.akasha.provider.localasr.ModelInstaller
 import java.io.Closeable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +66,7 @@ class AppSessionRuntime(
     private val localTranslator: LocalMachineTranslator? = null,
     private val failureReporter: PipelineFailureReporter = PipelineFailureReporter { },
     private val terminologyEntries: StateFlow<List<GlossaryEntry>> = MutableStateFlow(emptyList()),
+    private val localAsrInstaller: ModelInstaller? = null,
 ) : Closeable {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -120,7 +122,11 @@ class AppSessionRuntime(
         val built = RuntimeResources(
             asr = asrProfile?.toAsrProvider(),
             llms = chatProfiles.mapNotNull(::toLlmProvider),
-            localAsr = if (policy.asrFallbackToLocal) LocalAsrProvider.create(appContext) else null,
+            localAsr = if (policy.asrFallbackToLocal) {
+                LocalAsrProvider.create(appContext, modelInstaller = localAsrInstaller)
+            } else {
+                null
+            },
             signals = AndroidRuntimeSignals(
                 appContext,
                 chatProfiles.firstOrNull()?.baseUrl ?: asrProfile?.baseUrl,

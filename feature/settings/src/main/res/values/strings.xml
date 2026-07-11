@@ -85,6 +85,15 @@
     <string name="tts_builtin_local">本地双语 VITS（按需下载）</string>
     <string name="tts_builtin_system">系统 TTS</string>
     <string name="asr_fallback_local">识别失败时切换本地模型</string>
+    <string name="local_asr_model">中文本地识别模型</string>
+    <string name="local_asr_not_installed">模型尚未安装</string>
+    <string name="local_asr_waiting_wifi">等待可用的 Wi-Fi 网络</string>
+    <string name="local_asr_downloading">正在下载并校验模型</string>
+    <string name="local_asr_ready">模型已在设备上，可离线识别</string>
+    <string name="local_asr_failed">模型准备失败，请检查网络与存储空间</string>
+    <string name="download_local_asr">下载本地识别模型</string>
+    <string name="retry_local_asr">重试</string>
+    <string name="local_asr_prepare_failed">本地识别模型准备失败</string>
     <string name="tts_fallback_system">语音失败时切换系统 TTS</string>
     <string name="offline_only">隐私模式（仅离线）</string>
     <string name="local_translation_model">中英本地翻译模型</string>

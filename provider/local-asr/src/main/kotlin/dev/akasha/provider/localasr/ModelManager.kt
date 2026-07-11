@@ -5,6 +5,9 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,7 +52,7 @@ class ModelManager(
     override suspend fun ensure(descriptor: ModelDescriptor): File = installMutex.withLock { withContext(Dispatchers.IO) {
         val installed = File(modelsDir, descriptor.id)
         if (installed.isValid(descriptor)) return@withContext installed
-        check(downloadPolicy.canDownload()) { "Model download is not allowed on the current network" }
+        if (!downloadPolicy.canDownload()) throw ModelDownloadNotAllowedException()
 
         val partial = File(modelsDir, ".${descriptor.id}.tar.bz2.part")
         download(descriptor, partial)
@@ -78,26 +81,41 @@ class ModelManager(
         }
     } }
 
-    private fun download(descriptor: ModelDescriptor, target: File) {
-        val existing = target.length()
-        val request = Request.Builder().url(descriptor.url).apply {
-            if (existing > 0) header("Range", "bytes=$existing-")
-        }.build()
-        client.newCall(request).execute().use { response ->
-            if (existing > 0 && response.code == 416) {
-                target.delete()
-                return download(descriptor, target)
+    override fun isInstalled(descriptor: ModelDescriptor): Boolean =
+        File(modelsDir, descriptor.id).isValid(descriptor)
+
+    private suspend fun download(descriptor: ModelDescriptor, target: File) {
+        try {
+            runInterruptible(Dispatchers.IO) {
+                var retryFromStart: Boolean
+                do {
+                    retryFromStart = false
+                    val existing = target.length()
+                    val request = Request.Builder().url(descriptor.url).apply {
+                        if (existing > 0) header("Range", "bytes=$existing-")
+                    }.build()
+                    client.newCall(request).execute().use { response ->
+                        if (existing > 0 && response.code == 416) {
+                            target.delete()
+                            retryFromStart = true
+                        } else {
+                            check(response.isSuccessful) { "Model download failed with HTTP ${response.code}" }
+                            val append = existing > 0 && response.code == 206
+                            if (append) {
+                                check(response.header("Content-Range")?.startsWith("bytes $existing-") == true) {
+                                    "Model download returned an invalid Content-Range"
+                                }
+                            }
+                            if (existing > 0 && response.code != 206) target.delete()
+                            val body = response.body ?: error("Model download returned no body")
+                            FileOutputStream(target, append).use { output -> body.byteStream().copyTo(output) }
+                        }
+                    }
+                } while (retryFromStart)
             }
-            check(response.isSuccessful) { "Model download failed with HTTP ${response.code}" }
-            val append = existing > 0 && response.code == 206
-            if (append) {
-                check(response.header("Content-Range")?.startsWith("bytes $existing-") == true) {
-                    "Model download returned an invalid Content-Range"
-                }
-            }
-            if (existing > 0 && response.code != 206) target.delete()
-            val body = response.body ?: error("Model download returned no body")
-            FileOutputStream(target, append).use { output -> body.byteStream().copyTo(output) }
+        } catch (error: Throwable) {
+            currentCoroutineContext().ensureActive()
+            throw error
         }
     }
 
@@ -127,9 +145,12 @@ class ModelManager(
         return staging.listFiles()?.singleOrNull { it.isDirectory && it.hasRequiredFiles(descriptor) } ?: staging
     }
 
-    private fun File.isValid(descriptor: ModelDescriptor): Boolean =
-        File(this, INSTALL_MARKER).takeIf(File::isFile)?.readText()?.trim()?.equals(descriptor.sha256, true) == true &&
+    private fun File.isValid(descriptor: ModelDescriptor): Boolean = runCatching {
+        val marker = File(this, INSTALL_MARKER)
+        marker.isFile &&
+            marker.readText().trim().equals(descriptor.sha256, ignoreCase = true) &&
             hasRequiredFiles(descriptor)
+    }.getOrDefault(false)
 
     private fun File.hasRequiredFiles(descriptor: ModelDescriptor): Boolean =
         descriptor.requiredFiles.all { relative -> File(this, relative).isFile }
@@ -154,4 +175,12 @@ class ModelManager(
 fun interface ModelInstaller {
     /** Returns a verified model directory. */
     suspend fun ensure(descriptor: ModelDescriptor): File
+
+    /** True only when the descriptor's verified files are already present. */
+    fun isInstalled(descriptor: ModelDescriptor): Boolean = false
 }
+
+/** A large model transfer was blocked by the configured network policy. */
+class ModelDownloadNotAllowedException : RuntimeException(
+    "Model download is not allowed on the current network",
+)

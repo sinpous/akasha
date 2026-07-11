@@ -4,6 +4,12 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Path
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -17,7 +23,9 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -48,6 +56,7 @@ class ModelManagerTest {
         val installed = manager().ensure(descriptor(archive))
 
         assertArrayEquals(byteArrayOf(1, 2), File(installed, "encoder.onnx").readBytes())
+        assertTrue(manager().isInstalled(descriptor(archive)))
         assertFalse(partial.exists())
         assertEquals(1, server.requestCount)
         assertEquals(installed, manager().ensure(descriptor(archive)))
@@ -76,8 +85,23 @@ class ModelManagerTest {
     fun `network policy denial performs no request`() {
         val archive = archive(mapOf("encoder.onnx" to byteArrayOf(1), "tokens.txt" to byteArrayOf(2)))
         val manager = ModelManager(temp.toFile(), downloadPolicy = ModelDownloadPolicy { false })
-        assertThrows(IllegalStateException::class.java) { kotlinx.coroutines.runBlocking { manager.ensure(descriptor(archive)) } }
+        assertThrows(ModelDownloadNotAllowedException::class.java) {
+            kotlinx.coroutines.runBlocking { manager.ensure(descriptor(archive)) }
+        }
         assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `corrupt installation marker is treated as not installed`() {
+        val archive = archive(mapOf("encoder.onnx" to byteArrayOf(1), "tokens.txt" to byteArrayOf(2)))
+        temp.resolve("models/zh").toFile().apply {
+            mkdirs()
+            resolve("encoder.onnx").writeBytes(byteArrayOf(1))
+            resolve("tokens.txt").writeBytes(byteArrayOf(2))
+            resolve(".installed.sha256").writeText("corrupt")
+        }
+
+        assertFalse(manager().isInstalled(descriptor(archive)))
     }
 
     @Test
@@ -102,6 +126,25 @@ class ModelManagerTest {
         val installed = manager().ensure(descriptor(archive))
         assertEquals(true, File(installed, "encoder.onnx").isFile)
         assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `cancelling a slow download interrupts IO and leaves no installed model`() = runBlocking {
+        val archive = archive(mapOf("encoder.onnx" to byteArrayOf(1), "tokens.txt" to byteArrayOf(2)))
+        server.enqueue(
+            MockResponse()
+                .setBody(Buffer().write(archive))
+                .throttleBody(1, 1, TimeUnit.SECONDS),
+        )
+        val manager = manager()
+        val installation = launch(Dispatchers.Default) { manager.ensure(descriptor(archive)) }
+        assertNotNull(withContext(Dispatchers.IO) { server.takeRequest(2, TimeUnit.SECONDS) })
+
+        installation.cancel()
+        withTimeout(2_000) { installation.join() }
+
+        assertTrue(installation.isCancelled)
+        assertFalse(temp.resolve("models/zh").toFile().exists())
     }
 
     private fun manager() = ModelManager(temp.toFile())

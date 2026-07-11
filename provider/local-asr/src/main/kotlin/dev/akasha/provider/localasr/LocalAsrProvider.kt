@@ -11,6 +11,7 @@ import dev.akasha.provider.api.AsrProvider
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.ProducerScope
@@ -56,13 +57,23 @@ class LocalAsrProvider(
             return@channelFlow
         }
         withContext(dispatcher) {
-            runCatching { recognize(audio, options) }
-                .onFailure { send(errorEvent(it)) }
+            try {
+                recognize(audio, options)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                send(errorEvent(error))
+            }
         }
     }
 
-    override suspend fun warmUp(): Result<Unit> = runCatching {
+    override suspend fun warmUp(): Result<Unit> = try {
         requireEngine()
+        Result.success(Unit)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        Result.failure(error)
     }
 
     override fun close() {
@@ -163,8 +174,12 @@ class LocalAsrProvider(
 
     companion object {
         /** Creates the production Chinese local provider with Wi-Fi-only model download by default. */
-        fun create(context: Context, wifiOnlyModelDownload: Boolean = true): LocalAsrProvider = LocalAsrProvider(
-            modelManager = ModelManager(
+        fun create(
+            context: Context,
+            wifiOnlyModelDownload: Boolean = true,
+            modelInstaller: ModelInstaller? = null,
+        ): LocalAsrProvider = LocalAsrProvider(
+            modelManager = modelInstaller ?: ModelManager(
                 context.filesDir,
                 downloadPolicy = AndroidModelDownloadPolicy(context, wifiOnlyModelDownload),
             ),

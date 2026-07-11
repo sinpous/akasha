@@ -85,6 +85,15 @@
     <string name="tts_builtin_local">Local bilingual VITS (on demand)</string>
     <string name="tts_builtin_system">System TTS</string>
     <string name="asr_fallback_local">Fall back to local ASR</string>
+    <string name="local_asr_model">Local Chinese speech recognition</string>
+    <string name="local_asr_not_installed">The model is not installed</string>
+    <string name="local_asr_waiting_wifi">Waiting for an available Wi-Fi network</string>
+    <string name="local_asr_downloading">Downloading and verifying the model</string>
+    <string name="local_asr_ready">The model is on this device and ready offline</string>
+    <string name="local_asr_failed">Model preparation failed; check the network and storage space</string>
+    <string name="download_local_asr">Download local ASR model</string>
+    <string name="retry_local_asr">Retry</string>
+    <string name="local_asr_prepare_failed">Local ASR model preparation failed</string>
     <string name="tts_fallback_system">Fall back to system TTS</string>
     <string name="offline_only">Privacy mode (offline only)</string>
     <string name="local_translation_model">Local Chinese-English translation</string>
