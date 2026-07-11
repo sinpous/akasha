@@ -163,6 +163,8 @@ class SessionOrchestrator(
                 is ExplanationEvent.Completed -> item.copy(
                     utterance = item.utterance.copy(explanation = event.explanation.summary),
                     explainState = ExplainUiState.Final,
+                    explainedTerms = event.explanation.terms.map { SessionExplainedTerm(it.term, it.zh) },
+                    clarifyQuestions = event.explanation.clarify,
                 )
                 is ExplanationEvent.Failed -> item.copy(explainState = ExplainUiState.Unavailable)
             }

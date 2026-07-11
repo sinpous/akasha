@@ -1,0 +1,30 @@
+<resources>
+    <string name="session_title">Akasha 实时口译</string>
+    <string name="source_subtitles">中文原文</string>
+    <string name="translation_subtitles">英文译文</string>
+    <string name="explanations">技术解释</string>
+    <string name="waiting_for_speech">等待语音…</string>
+    <string name="no_translation">正在翻译…</string>
+    <string name="no_explanation">解释会在需要时显示</string>
+    <string name="phone_microphone">手机麦克风</string>
+    <string name="headset_microphone">耳机麦克风</string>
+    <string name="subtitle_only">仅字幕</string>
+    <string name="tts_duck">播报并降低音乐音量</string>
+    <string name="tts_pause">播报并暂停音乐</string>
+    <string name="pause_session">暂停</string>
+    <string name="resume_session">继续</string>
+    <string name="open_settings">设置</string>
+    <string name="open_diagnostics">诊断</string>
+    <string name="enable_overlay">悬浮字幕</string>
+    <string name="overlay_permission_required">请在系统设置中允许 Akasha 显示在其他应用上层</string>
+    <string name="clarify">追问：%1$s</string>
+    <string name="collapse">收起</string>
+    <string name="expand">展开</string>
+    <string name="headset_warning_title">切换到耳机麦克风？</string>
+    <string name="headset_warning_message">音乐将切换为通话音质或暂停。</string>
+    <string name="cancel">取消</string>
+    <string name="continue_action">继续</string>
+    <string name="session_active">实时字幕运行中</string>
+    <string name="overlay_channel_name">悬浮字幕</string>
+    <string name="overlay_channel_description">保持悬浮字幕服务运行</string>
+</resources>

@@ -38,6 +38,7 @@ dependencies {
     implementation(project(":audio:capture"))
     implementation(project(":core:datastore"))
     implementation(project(":feature:settings"))
+    implementation(project(":feature:session"))
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
     implementation(libs.compose.ui)

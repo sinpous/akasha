@@ -1,0 +1,92 @@
+package dev.akasha.feature.session
+
+import android.content.Context
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.test.core.app.ApplicationProvider
+import dev.akasha.core.model.Utterance
+import dev.akasha.engine.pipeline.AsrUiState
+import dev.akasha.engine.pipeline.ExplainUiState
+import dev.akasha.engine.pipeline.MtUiState
+import dev.akasha.engine.pipeline.SessionUiState
+import dev.akasha.engine.pipeline.SessionUtterance
+import org.junit.Assert.assertFalse
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class SessionScreenTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun `lazy subtitle list reaches sentence five hundred`() {
+        val state = SessionUiState(
+            utterances = List(500) { index ->
+                SessionUtterance(
+                    Utterance("id-$index", "source-$index", "translation-$index", startMs = index.toLong(), endMs = index + 1L),
+                    AsrUiState.Final,
+                    MtUiState.Final,
+                    ExplainUiState.Disabled,
+                )
+            },
+        )
+        compose.setContent {
+            MaterialTheme {
+                SessionScreen(
+                    state,
+                    MicrophoneMode.Phone,
+                    SessionOutputMode.SubtitleOnly,
+                    paused = false,
+                    onMicrophoneMode = {},
+                    onOutputMode = {},
+                    onPaused = {},
+                    onClarify = { _, _ -> },
+                    onSettings = {},
+                    onDiagnostics = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag(SOURCE_LIST_TAG).performScrollToIndex(499)
+        compose.onNodeWithText("source-499").assertIsDisplayed()
+    }
+
+    @Test
+    fun `overlay refusal returns false without requiring service`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertFalse(OverlayPermission.canDraw(context))
+        assertFalse(SubtitleOverlayService.show(context, "translation"))
+    }
+
+    @Test
+    fun `controls remain available at two hundred percent font scale`() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2f)) {
+                MaterialTheme {
+                    SessionScreen(
+                        SessionUiState(),
+                        MicrophoneMode.Phone,
+                        SessionOutputMode.SubtitleOnly,
+                        paused = false,
+                        onMicrophoneMode = {},
+                        onOutputMode = {},
+                        onPaused = {},
+                        onClarify = { _, _ -> },
+                        onSettings = {},
+                        onDiagnostics = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag(PAUSE_BUTTON_TAG).assertIsDisplayed()
+    }
+}

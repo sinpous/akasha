@@ -20,7 +20,11 @@ data class SessionUtterance(
     val asrState: AsrUiState,
     val mtState: MtUiState,
     val explainState: ExplainUiState,
+    val explainedTerms: List<SessionExplainedTerm> = emptyList(),
+    val clarifyQuestions: List<String> = emptyList(),
 )
+
+data class SessionExplainedTerm(val term: String, val explanationZh: String)
 
 data class SessionUiState(
     val utterances: List<SessionUtterance> = emptyList(),
