@@ -119,5 +119,13 @@ Build evidence:
 - S19 Gradle-signed Release APK: v2 signed, SHA-256 `c27430fc2b518e1efe3050244aad839f9b69385dbe91ef00a6115e24b18f145d`.
 - S19 Gradle-signed Release AAB: SHA-256 `4424caf90349ecb9dc5e9a1180a365098de332e5e087e6380a26786d0a4d3fea`.
 - Final APK, AAB, and source-tree credential scans passed; the supplied live-test credentials and VLESS URI are absent from source and release artifacts.
+- S40 provider probes now preflight Android's default-network state before public requests while preserving loopback access for local Ollama/LM Studio endpoints. Unit coverage confirms that an unavailable public endpoint returns `Timeout` without invoking OkHttp transport.
+- With airplane mode enabled and `Active default network: none`, the final API 35 Release displayed `Connection timed out` for a SiliconFlow connection test, retained PID `27535`, and left the crash buffer empty. Airplane mode was disabled and default network `102` was restored afterward.
+- `:feature:settings:connectedDebugAndroidTest` passed 7/7 tests. The full offline provider-editor flow took 1.276 seconds and asserts the click-to-timeout interval is below 1.5 seconds.
+- Final S40 `./gradlew build :app:bundleRelease checkModuleBoundaries --max-workers=2`: 2,138 tasks succeeded in 2m55s, including Debug/Release tests, Lint, R8, the Fake Provider coverage gate, four-ABI native builds, signed APKs, and the signed Release AAB.
+- S40 Debug APK: v2 signed, SHA-256 `8423e8e53eea2c5a9ff18b4aa1bbc80f5db2348111ae7fc39aa451fd6668314f`.
+- S40 Gradle-signed Release APK: v2 signed, SHA-256 `baf614b81002422c852dc1905cf8f880b23fecf68c8876f63d9dc25f1c36f971`.
+- S40 Gradle-signed Release AAB: SHA-256 `95460be957994f77de3f339321be2a91a05b6477030146b9050dec0bf214d3cc`.
+- S40 Release APK/AAB credential scans passed.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

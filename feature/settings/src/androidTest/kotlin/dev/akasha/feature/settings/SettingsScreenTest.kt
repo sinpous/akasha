@@ -1,12 +1,16 @@
 package dev.akasha.feature.settings
 
+import android.os.SystemClock
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.akasha.core.datastore.ApiKeyStore
@@ -20,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -42,6 +47,37 @@ class SettingsScreenTest {
         compose.onNodeWithText(context.getString(R.string.provider_name)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.test_connection)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.save)).assertIsDisplayed()
+    }
+
+    @Test
+    fun offlinePublicProbeFinishesWithinOneAndHalfSeconds() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        compose.setContent {
+            MaterialTheme {
+                SettingsScreen(
+                    FakeSettingsRepository(),
+                    ProviderProbe(
+                        OkHttpClient(),
+                        EmptyKeyStore(),
+                        networkAvailable = { false },
+                    ),
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.add_provider)).performClick()
+        compose.onNodeWithText(context.getString(R.string.template_custom)).performClick()
+        compose.onNodeWithText(context.getString(R.string.template_siliconflow)).performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(11)
+
+        val startedAtMs = SystemClock.elapsedRealtime()
+        compose.onNodeWithText(context.getString(R.string.test_connection)).performClick()
+        compose.waitUntil(timeoutMillis = 1_500) {
+            compose.onAllNodesWithText(context.getString(R.string.probe_timeout))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertTrue(SystemClock.elapsedRealtime() - startedAtMs < 1_500)
     }
 
     @Test

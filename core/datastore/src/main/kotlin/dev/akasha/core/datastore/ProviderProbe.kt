@@ -39,6 +39,7 @@ class ProviderProbe(
     private val apiKeyStore: ApiKeyStore,
     private val allowedCleartextHosts: Set<String> = emptySet(),
     private val retryDelaysMs: List<Long> = DEFAULT_RETRY_DELAYS_MS,
+    private val networkAvailable: () -> Boolean = { true },
 ) {
     private val client = client.newBuilder().addInterceptor(NetworkGuard.Global).build()
 
@@ -57,6 +58,9 @@ class ProviderProbe(
                 val validation = BaseUrlValidator.validate(profile.baseUrl, allowedCleartextHosts)
                 val baseUrl = (validation as? BaseUrlValidation.Valid)?.url
                     ?: return@withContext ProbeResult.SchemaMismatch(elapsedMs(startNanos))
+                if (!baseUrl.isLoopbackEndpoint() && !runCatching(networkAvailable).getOrDefault(true)) {
+                    return@withContext ProbeResult.Timeout(elapsedMs(startNanos))
+                }
                 val request = buildRequest(profile, baseUrl, apiKeyOverride)
                 val timeoutMs = profile.timeoutMs.coerceAtLeast(1)
                 val callClient = client.newBuilder()
@@ -174,6 +178,9 @@ class ProviderProbe(
     private fun HttpUrl.appendPath(vararg segments: String): HttpUrl = newBuilder().apply {
         segments.forEach(::addPathSegment)
     }.build()
+
+    private fun HttpUrl.isLoopbackEndpoint(): Boolean =
+        host == "localhost" || host == "127.0.0.1" || host == "::1"
 
     private fun oneSecondSilentWav(): ByteArray {
         val pcmSize = SAMPLE_RATE * PCM_BYTES_PER_SAMPLE

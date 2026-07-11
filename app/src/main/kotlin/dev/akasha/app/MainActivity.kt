@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.net.ConnectivityManager
 import android.os.IBinder
 import android.os.PowerManager
 import android.widget.Toast
@@ -88,7 +89,15 @@ class MainActivity : ComponentActivity() {
     }
     private val debugCleartextHosts: Set<String>
         get() = if (BuildConfig.DEBUG) setOf(DEBUG_TEST_API_HOST) else emptySet()
-    private val providerProbe by lazy { ProviderProbe(OkHttpClient(), apiKeyStore, debugCleartextHosts) }
+    private val connectivityManager by lazy { getSystemService(ConnectivityManager::class.java) }
+    private val providerProbe by lazy {
+        ProviderProbe(
+            OkHttpClient(),
+            apiKeyStore,
+            debugCleartextHosts,
+            networkAvailable = { connectivityManager.activeNetwork != null },
+        )
+    }
     private val sessionStore by lazy { RoomSessionSnapshotStore.create(applicationContext) }
     private val localTranslator by lazy { AndroidLocalMachineTranslator(applicationContext) }
     private val localAsrModels by lazy { LocalAsrModelController.create(applicationContext) }

@@ -3,6 +3,7 @@ package dev.akasha.core.datastore
 import dev.akasha.core.model.ProviderKind
 import dev.akasha.core.model.ProviderProfile
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -136,6 +137,41 @@ class ProviderProbeTest {
         val result = probe.probe(profile(ProviderKind.CHAT, timeoutMs = 100))
 
         assertInstanceOf(ProbeResult.Timeout::class.java, result)
+    }
+
+    @Test
+    fun `unavailable network returns timeout before public transport`() = runTest {
+        val transportAttempts = AtomicInteger()
+        val offlineProbe = ProviderProbe(
+            OkHttpClient.Builder().addInterceptor { chain ->
+                transportAttempts.incrementAndGet()
+                chain.proceed(chain.request())
+            }.build(),
+            keys,
+            networkAvailable = { false },
+        )
+        val publicProfile = profile(ProviderKind.CHAT).copy(baseUrl = "https://api.openai.com/v1")
+
+        val result = offlineProbe.probe(publicProfile) as ProbeResult.Timeout
+
+        assertTrue(result.latencyMs < 1_500, "offline probe took ${result.latencyMs} ms")
+        assertEquals(0, transportAttempts.get())
+    }
+
+    @Test
+    fun `loopback probe remains available without a default network`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"data":[{"id":"local"}]}"""))
+        val offlineProbe = ProviderProbe(
+            OkHttpClient(),
+            keys,
+            retryDelaysMs = emptyList(),
+            networkAvailable = { false },
+        )
+
+        val result = offlineProbe.probe(profile(ProviderKind.CHAT)) as ProbeResult.Ok
+
+        assertEquals(listOf("local"), result.models)
+        assertEquals(1, server.requestCount)
     }
 
     @Test
