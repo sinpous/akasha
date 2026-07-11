@@ -9,4 +9,5 @@
     <string name="stop">Stop</string>
     <string name="open_app">Open</string>
     <string name="microphone_permission_required">Allow microphone access before starting interpretation</string>
+    <string name="microphone_volume_too_low">Microphone volume is too low</string>
 </resources>

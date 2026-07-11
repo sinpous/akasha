@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -23,16 +24,22 @@ import kotlinx.coroutines.withContext
 class MicCaptureSource(
     context: Context,
     private val recordFactory: AudioRecordFactory = PlatformAudioRecordFactory(context),
+    private val effectSettings: AudioEffectSettings = AudioEffectSettings(),
+    private val softwareApm: SoftwareApm = DeferredSoftwareApm,
 ) : AudioCaptureSource {
     private val queue = DroppingAudioQueue(QUEUE_CAPACITY)
     private val collecting = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
     private var record: AudioRecord? = null
+    private var effectChain: AudioEffectChain? = null
+    private val levelMonitor = MicrophoneLevelMonitor()
 
     override val audioSessionId: Int
         get() = record?.audioSessionId ?: AudioRecord.ERROR_BAD_VALUE
 
     override val droppedChunks = queue.dropped
+    override val effectState = MutableStateFlow(AudioEffectState())
+    override val lowVolume = levelMonitor.lowVolume
 
     override fun audioChunks(): Flow<AudioChunk> = flow {
         check(collecting.compareAndSet(false, true)) { "Only one capture collector is supported" }
@@ -40,6 +47,10 @@ class MicCaptureSource(
         queue.clear()
         val sourceRate = negotiateSampleRate(recordFactory)
         val audioRecord = recordFactory.create(sourceRate).also { record = it }
+        val effects = AudioEffectChain(audioRecord.audioSessionId, effectSettings).also {
+            effectChain = it
+            effectState.value = it.state.value
+        }
         val resampler = LinearPcm16Resampler(sourceRate)
         try {
             audioRecord.startRecording()
@@ -67,10 +78,11 @@ class MicCaptureSource(
                         }
                         if (filled != sourceSamples.size) continue
                         val target = resampler.resample(sourceSamples)
-                        val chunk = AudioChunk(
+                        val chunk = softwareApm.process(AudioChunk(
                             pcm = target.toLittleEndianBytes(),
                             timestampMs = SystemClock.elapsedRealtime(),
-                        )
+                        ))
+                        levelMonitor.add(chunk)
                         queue.offer(chunk)
                     }
                 }
@@ -85,6 +97,8 @@ class MicCaptureSource(
                 }
             }
         } finally {
+            effects.close()
+            effectChain = null
             runCatching { if (audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) audioRecord.stop() }
             audioRecord.release()
             record = null
@@ -94,6 +108,7 @@ class MicCaptureSource(
 
     override fun close() {
         closed.set(true)
+        effectChain?.close()
         runCatching { record?.stop() }
     }
 

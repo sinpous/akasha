@@ -209,6 +209,8 @@ class AudioCaptureService : Service(), AudioManager.OnAudioFocusChangeListener {
         val audio: SharedFlow<AudioChunk> get() = mutableAudio.asSharedFlow()
         val state get() = controller.state
         val droppedChunks get() = source?.droppedChunks
+        val effectState get() = source?.effectState
+        val lowVolume get() = source?.lowVolume
     }
 
     companion object {

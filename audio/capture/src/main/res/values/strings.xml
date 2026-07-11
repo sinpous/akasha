@@ -9,4 +9,5 @@
     <string name="stop">停止</string>
     <string name="open_app">打开</string>
     <string name="microphone_permission_required">请允许麦克风权限后再开始听译</string>
+    <string name="microphone_volume_too_low">麦克风音量过低</string>
 </resources>

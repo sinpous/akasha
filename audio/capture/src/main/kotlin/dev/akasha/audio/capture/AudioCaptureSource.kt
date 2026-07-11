@@ -13,6 +13,12 @@ interface AudioCaptureSource : Closeable {
     /** Number of oldest frames discarded because the two-second queue was full. */
     val droppedChunks: StateFlow<Long>
 
+    /** Live state of platform microphone effects. */
+    val effectState: StateFlow<AudioEffectState>
+
+    /** Whether the latest complete 30-second window was below -45 dBFS. */
+    val lowVolume: StateFlow<Boolean>
+
     /** Starts capture when collected and releases all resources when collection ends. */
     fun audioChunks(): Flow<AudioChunk>
 }
