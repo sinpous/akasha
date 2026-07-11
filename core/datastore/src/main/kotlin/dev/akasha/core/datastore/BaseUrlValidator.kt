@@ -5,7 +5,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Validates provider base URLs without DNS lookups or implicit path changes. */
 object BaseUrlValidator {
-    fun validate(rawUrl: String): BaseUrlValidation {
+    fun validate(rawUrl: String, allowedCleartextHosts: Set<String> = emptySet()): BaseUrlValidation {
         val url = rawUrl.toHttpUrlOrNull() ?: return BaseUrlValidation.Invalid(BaseUrlError.MALFORMED)
         if (url.query != null || url.fragment != null) {
             return BaseUrlValidation.Invalid(BaseUrlError.QUERY_OR_FRAGMENT)
@@ -13,7 +13,8 @@ object BaseUrlValidator {
         if (!url.encodedPath.endsWith("/v1") || url.encodedPath.endsWith("/v1/")) {
             return BaseUrlValidation.Invalid(BaseUrlError.MISSING_V1_SUFFIX)
         }
-        if (url.scheme != "https" && !(url.scheme == "http" && isLocalOrPrivate(url.host))) {
+        val explicitlyAllowed = allowedCleartextHosts.any { it.equals(url.host, ignoreCase = true) }
+        if (url.scheme != "https" && !(url.scheme == "http" && (isLocalOrPrivate(url.host) || explicitlyAllowed))) {
             return BaseUrlValidation.Invalid(BaseUrlError.INSECURE_HTTP)
         }
         return BaseUrlValidation.Valid(url)

@@ -6,6 +6,17 @@ import org.junit.jupiter.api.Test
 
 class BaseUrlValidatorTest {
     @Test
+    fun `explicit test host can opt into cleartext without weakening defaults`() {
+        val url = "http://test-gateway.example:3001/v1"
+
+        assertInstanceOf(BaseUrlValidation.Invalid::class.java, BaseUrlValidator.validate(url))
+        assertInstanceOf(
+            BaseUrlValidation.Valid::class.java,
+            BaseUrlValidator.validate(url, setOf("test-gateway.example")),
+        )
+    }
+
+    @Test
     fun `documented HTTPS providers are valid`() {
         assertInstanceOf(BaseUrlValidation.Valid::class.java, BaseUrlValidator.validate("https://api.openai.com/v1"))
         assertInstanceOf(BaseUrlValidation.Valid::class.java, BaseUrlValidator.validate("https://api.deepseek.com/v1"))

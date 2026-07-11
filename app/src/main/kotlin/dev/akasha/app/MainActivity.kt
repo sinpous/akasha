@@ -73,7 +73,9 @@ class MainActivity : ComponentActivity() {
     private val settingsRepository by lazy {
         DataStoreSettingsRepository.create(applicationContext, apiKeyStore)
     }
-    private val providerProbe by lazy { ProviderProbe(OkHttpClient(), apiKeyStore) }
+    private val debugCleartextHosts: Set<String>
+        get() = if (BuildConfig.DEBUG) setOf(DEBUG_TEST_API_HOST) else emptySet()
+    private val providerProbe by lazy { ProviderProbe(OkHttpClient(), apiKeyStore, debugCleartextHosts) }
     private val sessionStore by lazy { RoomSessionSnapshotStore.create(applicationContext) }
     private val sessionRuntime by lazy { AppSessionRuntime(applicationContext, settingsRepository, sessionStore) }
     private val systemTts by lazy { SystemTtsProvider(applicationContext) }
@@ -278,6 +280,7 @@ class MainActivity : ComponentActivity() {
                                     exportLauncher.launch("akasha-session.json")
                                 }
                             },
+                            allowedCleartextHosts = debugCleartextHosts,
                         )
                     } else {
                         var output by remember { mutableStateOf(SessionOutputMode.SubtitleOnly) }
@@ -406,6 +409,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val DEBUG_TEST_API_HOST = "ag.chaoxi.online"
         val DEFAULT_ENGLISH_VOICE = VoiceSpec("system-en", "System English", "en-US")
     }
 }

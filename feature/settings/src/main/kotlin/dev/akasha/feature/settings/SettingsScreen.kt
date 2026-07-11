@@ -96,6 +96,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onDeleteSessions: suspend () -> Unit = {},
     onExportSessions: () -> Unit = {},
+    allowedCleartextHosts: Set<String> = emptySet(),
 ) {
     val profiles by repository.observeProfiles().collectAsState(initial = emptyList())
     val routingPolicy by repository.observeRoutingPolicy().collectAsState(initial = null)
@@ -128,6 +129,7 @@ fun SettingsScreen(
             SettingsPage.EDIT -> ProviderEditPage(
                 initial = editor,
                 probe = probe,
+                allowedCleartextHosts = allowedCleartextHosts,
                 snackbar = snackbar,
                 onConnectionChanged = { statuses[editor.uuid] = it },
                 onBack = { page = SettingsPage.LIST },
@@ -303,6 +305,7 @@ private fun ConnectionLabel(status: ConnectionState) {
 private fun ProviderEditPage(
     initial: ProviderEditor,
     probe: ProviderProbe,
+    allowedCleartextHosts: Set<String>,
     snackbar: SnackbarHostState,
     onConnectionChanged: (ConnectionState) -> Unit,
     onBack: () -> Unit,
@@ -473,7 +476,7 @@ private fun ProviderEditPage(
                         modifier = Modifier.weight(1f),
                         enabled = connection !is ConnectionState.Testing,
                         onClick = {
-                            validationError = validateEditor(state)
+                            validationError = validateEditor(state, allowedCleartextHosts)
                             if (validationError == null) {
                                 scope.launch {
                                     connection = ConnectionState.Testing.also(onConnectionChanged)
@@ -507,7 +510,7 @@ private fun ProviderEditPage(
                     Button(
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            validationError = validateEditor(state)
+                            validationError = validateEditor(state, allowedCleartextHosts)
                             if (validationError == null) {
                                 scope.launch {
                                     onSaved(state.toProfile(), state.apiKey.ifBlank { null }).onFailure {
@@ -734,9 +737,9 @@ private fun probeResultText(result: ProbeResult): String = when (result) {
     is ProbeResult.SchemaMismatch -> stringResource(R.string.probe_schema_mismatch)
 }
 
-private fun validateEditor(editor: ProviderEditor): Int? = when {
+private fun validateEditor(editor: ProviderEditor, allowedCleartextHosts: Set<String>): Int? = when {
     editor.displayName.isBlank() -> R.string.provider_name_required
-    BaseUrlValidator.validate(editor.baseUrl) !is BaseUrlValidation.Valid -> R.string.invalid_base_url
+    BaseUrlValidator.validate(editor.baseUrl, allowedCleartextHosts) !is BaseUrlValidation.Valid -> R.string.invalid_base_url
     editor.kinds.isEmpty() -> R.string.capability_required
     else -> null
 }

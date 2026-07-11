@@ -32,6 +32,7 @@ import okhttp3.Response
 class ProviderProbe(
     client: OkHttpClient,
     private val apiKeyStore: ApiKeyStore,
+    private val allowedCleartextHosts: Set<String> = emptySet(),
 ) {
     private val client = client.newBuilder().addInterceptor(NetworkGuard.Global).build()
     /** Probes [profile] and returns a structured result without exposing response bodies. */
@@ -40,7 +41,7 @@ class ProviderProbe(
     /** Probes an unsaved profile using an in-memory key that is never persisted. */
     suspend fun probe(profile: ProviderProfile, apiKeyOverride: String?): ProbeResult {
         val startNanos = System.nanoTime()
-        val baseUrl = (BaseUrlValidator.validate(profile.baseUrl) as? BaseUrlValidation.Valid)?.url
+        val baseUrl = (BaseUrlValidator.validate(profile.baseUrl, allowedCleartextHosts) as? BaseUrlValidation.Valid)?.url
             ?: return ProbeResult.SchemaMismatch(elapsedMs(startNanos))
         val request = buildRequest(profile, baseUrl, apiKeyOverride)
         val callClient = client.newBuilder()
