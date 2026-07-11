@@ -9,6 +9,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** Persisted explanation memory without original utterance text. */
 data class ExplanationSummary(
@@ -48,9 +50,14 @@ internal interface ExplanationSummaryDao {
     suspend fun trimToLatest(keep: Int)
 }
 
-@Database(entities = [ExplanationSummaryEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [ExplanationSummaryEntity::class, SessionSnapshotEntity::class],
+    version = 2,
+    exportSchema = false,
+)
 internal abstract class AkashaDatabase : RoomDatabase() {
     abstract fun explanationSummaries(): ExplanationSummaryDao
+    abstract fun sessionSnapshots(): SessionSnapshotDao
 }
 
 /** Room implementation retaining only compact explanation summaries. */
@@ -76,10 +83,23 @@ class RoomExplanationSummaryStore private constructor(private val dao: Explanati
                 context.applicationContext,
                 AkashaDatabase::class.java,
                 "akasha.db",
-            ).build()
+            ).addMigrations(MIGRATION_1_2).build()
             return RoomExplanationSummaryStore(database.explanationSummaries())
         }
 
         internal fun fromDao(dao: ExplanationSummaryDao) = RoomExplanationSummaryStore(dao)
+
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS session_snapshots (" +
+                        "snapshotAtMs INTEGER NOT NULL, utteranceId TEXT NOT NULL, " +
+                        "sourceText TEXT NOT NULL, translatedText TEXT, explanation TEXT, " +
+                        "startMs INTEGER NOT NULL, endMs INTEGER NOT NULL, " +
+                        "asrState TEXT NOT NULL, mtState TEXT NOT NULL, explainState TEXT NOT NULL, " +
+                        "PRIMARY KEY(snapshotAtMs, utteranceId))",
+                )
+            }
+        }
     }
 }

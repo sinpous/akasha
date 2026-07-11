@@ -1,0 +1,169 @@
+package dev.akasha.engine.pipeline
+
+import dev.akasha.core.database.SessionSnapshot
+import dev.akasha.core.database.SessionSnapshotStore
+import dev.akasha.core.database.SnapshotUtterance
+import dev.akasha.core.model.AudioChunk
+import dev.akasha.core.model.RoutingPolicy
+import dev.akasha.engine.explanation.ExplanationEvent
+import dev.akasha.engine.explanation.ExplanationRequest
+import dev.akasha.engine.translation.TranslationEvent
+import dev.akasha.provider.api.AsrEvent
+import dev.akasha.provider.api.AsrOptions
+import dev.akasha.provider.api.AsrProvider
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SessionOrchestratorTest {
+    @Test
+    fun `hard disconnect switches to local within three seconds without losing subtitles`() = runTest {
+        val audio = MutableSharedFlow<AudioChunk>(extraBufferCapacity = 8)
+        val network = MutableStateFlow(NetworkQuality.Good)
+        val cloud = EchoAsrProvider("cloud", true, "cloud")
+        val local = EchoAsrProvider("local", false, "local")
+        val orchestrator = orchestrator(audio, network, InMemorySnapshots(), cloud, local)
+        runCurrent()
+
+        audio.emit(chunk(100))
+        runCurrent()
+        assertEquals(listOf("cloud-100"), orchestrator.state.value.utterances.map { it.utterance.sourceText })
+
+        val disconnectedAt = testScheduler.currentTime
+        network.value = NetworkQuality.Offline
+        runCurrent()
+        audio.emit(chunk(200))
+        runCurrent()
+
+        assertTrue(testScheduler.currentTime - disconnectedAt < 3_000)
+        assertEquals(AsrRoute.Local, orchestrator.state.value.route?.asr)
+        assertEquals(
+            listOf("cloud-100", "local-200"),
+            orchestrator.state.value.utterances.map { it.utterance.sourceText },
+        )
+        orchestrator.close()
+    }
+
+    @Test
+    fun `writes snapshot every five seconds`() = runTest {
+        val snapshots = InMemorySnapshots()
+        val orchestrator = orchestrator(
+            MutableSharedFlow(extraBufferCapacity = 1),
+            MutableStateFlow(NetworkQuality.Good),
+            snapshots,
+            EchoAsrProvider("cloud", true, "cloud"),
+            EchoAsrProvider("local", false, "local"),
+        )
+        runCurrent()
+        assertEquals(0, snapshots.saves)
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(1, snapshots.saves)
+        orchestrator.close()
+    }
+
+    @Test
+    fun `restores only the latest thirty seconds of context`() = runTest {
+        val snapshots = InMemorySnapshots(
+            SessionSnapshot(
+                100_000,
+                listOf(snapshotRow("old", 10_000), snapshotRow("recent", 50_000)),
+            ),
+        )
+        val orchestrator = orchestrator(
+            emptyFlow(),
+            MutableStateFlow(NetworkQuality.Good),
+            snapshots,
+            EchoAsrProvider("cloud", true, "cloud"),
+            EchoAsrProvider("local", false, "local"),
+        )
+        runCurrent()
+        assertEquals(listOf("recent"), orchestrator.state.value.utterances.map { it.utterance.id })
+        orchestrator.close()
+    }
+
+    private fun TestScope.orchestrator(
+        audio: Flow<AudioChunk>,
+        network: MutableStateFlow<NetworkQuality>,
+        snapshots: SessionSnapshotStore,
+        cloud: AsrProvider,
+        local: AsrProvider,
+    ) = SessionOrchestrator(
+        audio = audio,
+        policy = MutableStateFlow(POLICY),
+        deviceStatus = MutableStateFlow(DeviceStatus.Ready),
+        network = network,
+        localModelReady = MutableStateFlow(true),
+        batteryPercent = MutableStateFlow(80),
+        thermalThrottling = MutableStateFlow(false),
+        asrResolver = AsrRouteResolver { route ->
+            when (route) {
+                AsrRoute.Cloud, AsrRoute.CloudDegradedPartial -> cloud
+                AsrRoute.Local -> local
+                AsrRoute.Stop -> null
+            }
+        },
+        translationRouter = TranslationRouter { events, route ->
+            if (route == MachineRoute.Disabled) emptyFlow() else events.filterIsInstance<AsrEvent.Final>().map { event ->
+                TranslationEvent.Completed(
+                    "utterance-${event.startMs}",
+                    event.text,
+                    false,
+                    "translated:${event.text}",
+                )
+            }
+        },
+        explanationRouter = object : ExplanationRouter {
+            override val events: Flow<ExplanationEvent> = emptyFlow()
+            override fun submit(route: MachineRoute, request: ExplanationRequest) = false
+        },
+        snapshots = snapshots,
+        dispatcher = StandardTestDispatcher(testScheduler),
+        snapshotIntervalMs = 5_000,
+    )
+
+    private class EchoAsrProvider(
+        override val id: String,
+        override val isOnline: Boolean,
+        private val prefix: String,
+    ) : AsrProvider {
+        override fun transcribe(audio: Flow<AudioChunk>, options: AsrOptions): Flow<AsrEvent> = flow {
+            audio.collect { chunk ->
+                emit(AsrEvent.Partial("$prefix-${chunk.timestampMs}", chunk.timestampMs))
+                emit(AsrEvent.Final("$prefix-${chunk.timestampMs}", chunk.timestampMs, chunk.timestampMs + 20, 1f))
+            }
+        }
+        override suspend fun warmUp() = Result.success(Unit)
+        override fun close() = Unit
+    }
+
+    private class InMemorySnapshots(initial: SessionSnapshot? = null) : SessionSnapshotStore {
+        var value = initial
+        var saves = 0
+        override suspend fun save(snapshot: SessionSnapshot) { value = snapshot; saves++ }
+        override suspend fun latest() = value
+    }
+
+    private fun chunk(timestamp: Long) = AudioChunk(ByteArray(640), timestamp)
+    private fun snapshotRow(id: String, end: Long) = SnapshotUtterance(
+        id, id, null, null, end - 10, end, "Final", "Final", "Disabled",
+    )
+
+    private companion object {
+        val POLICY = RoutingPolicy("chat", emptyList(), "asr", ttsPrimary = "tts")
+    }
+}
