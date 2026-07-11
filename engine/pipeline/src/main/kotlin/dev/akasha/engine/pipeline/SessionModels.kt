@@ -23,6 +23,13 @@ fun interface PipelineLatencyReporter {
     fun record(metric: PipelineLatencyMetric, durationNanos: Long)
 }
 
+/** Text-free pipeline failure categories used by diagnostics and anonymous aggregates. */
+enum class PipelineFailureMetric { AsrProvider, TranslationDropped, TranslationUnavailable, Explanation }
+
+fun interface PipelineFailureReporter {
+    fun record(metric: PipelineFailureMetric)
+}
+
 data class SessionUtterance(
     val utterance: Utterance,
     val asrState: AsrUiState,

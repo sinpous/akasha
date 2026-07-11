@@ -1,9 +1,15 @@
+import java.net.URI
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+}
+
+fun String.asBuildConfigString(): String {
+    check(none(Char::isISOControl)) { "BuildConfig values cannot contain control characters." }
+    return "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
 }
 
 val releaseStoreFile = providers.gradleProperty("akashaReleaseStoreFile")
@@ -28,6 +34,30 @@ val hasProtectedReleaseSigning = releaseSigningValues.all { !it.isNullOrBlank() 
 check(releaseSigningValues.none { !it.isNullOrBlank() } || hasProtectedReleaseSigning) {
     "Configure all four Akasha release-signing values or leave all of them unset."
 }
+val telemetryEndpoint = providers.gradleProperty("akashaTelemetryEndpoint")
+    .orElse(providers.environmentVariable("AKASHA_TELEMETRY_ENDPOINT"))
+    .orNull
+val telemetryCertificatePin = providers.gradleProperty("akashaTelemetryCertificatePin")
+    .orElse(providers.environmentVariable("AKASHA_TELEMETRY_CERTIFICATE_PIN"))
+    .orNull
+val telemetryValues = listOf(telemetryEndpoint, telemetryCertificatePin)
+val hasTelemetryBackend = telemetryValues.all { !it.isNullOrBlank() }
+check(telemetryValues.none { !it.isNullOrBlank() } || hasTelemetryBackend) {
+    "Configure both Akasha telemetry values or leave both of them unset."
+}
+if (hasTelemetryBackend) {
+    val endpoint = URI(requireNotNull(telemetryEndpoint))
+    check(
+        endpoint.scheme.equals("https", ignoreCase = true) &&
+            !endpoint.host.isNullOrBlank() &&
+            endpoint.rawUserInfo == null
+    ) {
+        "Akasha telemetry requires an absolute HTTPS endpoint."
+    }
+    check(requireNotNull(telemetryCertificatePin).matches(Regex("sha256/[A-Za-z0-9+/]{43}="))) {
+        "Akasha telemetry certificate pin must be a sha256/ Base64 digest."
+    }
+}
 
 android {
     namespace = "dev.akasha.app"
@@ -41,6 +71,16 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"${providers.gradleProperty("distributionChannel").orElse("direct").get()}\"")
+        buildConfigField(
+            "String",
+            "ANONYMOUS_TELEMETRY_ENDPOINT",
+            telemetryEndpoint.orEmpty().asBuildConfigString(),
+        )
+        buildConfigField(
+            "String",
+            "ANONYMOUS_TELEMETRY_CERTIFICATE_PIN",
+            telemetryCertificatePin.orEmpty().asBuildConfigString(),
+        )
     }
 
     bundle {
@@ -110,10 +150,13 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     implementation(libs.okhttp)
+    implementation(libs.serialization.json)
     implementation(libs.profileinstaller)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.mockwebserver)
+    testImplementation(libs.okhttp.tls)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)

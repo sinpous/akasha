@@ -31,6 +31,7 @@ fun DiagnosticsScreen(
     onBack: () -> Unit,
     onExport: () -> Unit,
     anonymousTelemetryEnabled: Boolean = false,
+    anonymousTelemetryAvailable: Boolean = true,
     onAnonymousTelemetryChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -74,9 +75,18 @@ fun DiagnosticsScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.anonymous_telemetry))
-                        Text(stringResource(R.string.anonymous_telemetry_summary))
+                        Text(
+                            stringResource(
+                                if (anonymousTelemetryAvailable) R.string.anonymous_telemetry_summary
+                                else R.string.anonymous_telemetry_unavailable,
+                            ),
+                        )
                     }
-                    Switch(checked = anonymousTelemetryEnabled, onCheckedChange = onAnonymousTelemetryChanged)
+                    Switch(
+                        checked = anonymousTelemetryEnabled && anonymousTelemetryAvailable,
+                        onCheckedChange = onAnonymousTelemetryChanged,
+                        enabled = anonymousTelemetryAvailable,
+                    )
                 }
                 HorizontalDivider()
             }

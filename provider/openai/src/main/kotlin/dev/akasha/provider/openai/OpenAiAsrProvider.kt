@@ -236,16 +236,17 @@ class OpenAiAsrProvider(
 
     private fun invalid(message: String) = ProviderError(ProviderError.Code.INVALID_RESPONSE, message, false)
 
-    private companion object {
-        const val SAMPLE_RATE = 16_000
-        const val SNAPSHOT_MS = 4_000L
-        const val WAV_HEADER_BYTES = 44
+    companion object {
+        /** Model sent when a compatible endpoint requires the otherwise optional ASR model field. */
         const val DEFAULT_ASR_MODEL = "whisper-1"
-        const val REALTIME_OPEN_TIMEOUT_MS = 3_000L
-        const val REALTIME_FINAL_TIMEOUT_MS = 1_000L
-        const val REALTIME_PACKET_BYTES = SAMPLE_RATE * 2 / 5
-        const val UNSET_TIMESTAMP = -1L
-        val WAV_MEDIA_TYPE = "audio/wav".toMediaType()
+        private const val SAMPLE_RATE = 16_000
+        private const val SNAPSHOT_MS = 4_000L
+        private const val WAV_HEADER_BYTES = 44
+        private const val REALTIME_OPEN_TIMEOUT_MS = 3_000L
+        private const val REALTIME_FINAL_TIMEOUT_MS = 1_000L
+        private const val REALTIME_PACKET_BYTES = SAMPLE_RATE * 2 / 5
+        private const val UNSET_TIMESTAMP = -1L
+        private val WAV_MEDIA_TYPE = "audio/wav".toMediaType()
     }
 
     private data class AsrUpload(val text: String, val speakerId: String?)

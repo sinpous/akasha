@@ -3,8 +3,11 @@ package dev.akasha.feature.diagnostics
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Rule
 import org.junit.Test
@@ -24,6 +27,7 @@ class DiagnosticsScreenDeviceTest {
                         asrFirstTokenP95Ms = 450,
                         translationP50Ms = 600,
                         translationP95Ms = 1_200,
+                        modelVersion = "whisper-live-2026-07",
                     ),
                     onBack = {},
                     onExport = {},
@@ -39,5 +43,25 @@ class DiagnosticsScreenDeviceTest {
             "${context.getString(R.string.milliseconds, 600)} / " +
                 context.getString(R.string.milliseconds, 1_200),
         ).assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("whisper-live-2026-07"))
+        compose.onNodeWithText("whisper-live-2026-07").assertIsDisplayed()
+    }
+
+    @Test
+    fun unconfiguredTelemetryBackendIsExplicit() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        compose.setContent {
+            MaterialTheme {
+                DiagnosticsScreen(
+                    snapshot = DiagnosticsSnapshot(),
+                    onBack = {},
+                    onExport = {},
+                    anonymousTelemetryAvailable = false,
+                )
+            }
+        }
+
+        compose.onNodeWithText(context.getString(R.string.anonymous_telemetry_unavailable))
+            .assertIsDisplayed()
     }
 }

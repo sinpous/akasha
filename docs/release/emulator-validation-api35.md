@@ -1,6 +1,6 @@
 # Android 15 emulator validation
 
-Date: 2026-07-11
+Date: 2026-07-11 through 2026-07-12
 
 Environment:
 
@@ -41,6 +41,9 @@ Verified:
 - The diagnostics latency rows passed an API 35 Compose instrumentation test. Final S32 Debug and minified test-signed Release APKs both completed fresh cold starts with live PIDs, resumed activities, and empty crash buffers after five seconds; the Release package was not debuggable.
 - Gradle now produces an installable, signed `app-release.apk` directly. Protected release credentials take precedence when fully configured; a partial credential set fails configuration, while credential-free local builds explicitly use the Android development certificate.
 - The Gradle-signed S33 Release APK completed a fresh cold start in 1.06 seconds. Five seconds later its PID was alive, `MainActivity` remained resumed, the crash buffer was empty, and the package was not debuggable.
+- Anonymous telemetry now has a complete optional transport: default builds have no sender, enabled builds require a paired HTTPS endpoint and SHA-256 certificate pin, redirects are disabled, and `offlineOnly` blocks the request before socket I/O. The JSON schema can represent only latency percentiles, dropped-frame totals, and fixed-enum error counts.
+- Telemetry consent is excluded from cloud backup and device transfer. Pipeline diagnostic callbacks are isolated from subtitle work, and diagnostics now renders the configured cloud ASR model or installed local sherpa model ID instead of a route enum.
+- Final S34 Debug and minified Release APKs both completed user-level uninstall, fresh install, and cold start. Five seconds later both PIDs were alive, both activities were resumed, both crash buffers were empty, and the Release package was not debuggable.
 
 Build evidence:
 
@@ -63,6 +66,12 @@ Build evidence:
 - S33 `./gradlew :app:assembleRelease :app:assembleDebug --max-workers=2`: 1124 tasks, successful in 54s.
 - Final S33 `./gradlew build checkModuleBoundaries --max-workers=2`: 2105 tasks, successful in 1m36s.
 - S33 Gradle-signed Release APK: v2 signed, SHA-256 `b1f774ee4b35467b11fb255a894e70915e4f2d88bcef1b02620e7b0c2f4b3bc3`.
+- S34 targeted App, pipeline, and diagnostics unit tests: 317 tasks, successful in 29s, including a pinned local TLS server, redirect refusal, wrong-pin failure, and offline request-count assertion.
+- `./gradlew :feature:diagnostics:connectedDebugAndroidTest --max-workers=2`: 2 S34 tests, successful in 11s.
+- `./gradlew :app:connectedDebugAndroidTest --max-workers=2`: 2 S34 tests, successful in 1m9s.
+- Final S34 `./gradlew build checkModuleBoundaries --max-workers=2`: 2105 tasks, successful in 4m16s.
+- S34 Debug APK: v2 signed, SHA-256 `7d3c71ce1ab5227c8306bb78d6abe6e60aa868ed554d0da7337d54537af66fe0`.
+- S34 Gradle-signed Release APK: v2 signed, SHA-256 `7d076b668b45fc8154f11a78f004a4b9e0ab94408769183cf7ff9478542c2c01`.
 - `scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release.apk`: passed.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

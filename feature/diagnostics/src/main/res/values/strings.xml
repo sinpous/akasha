@@ -4,6 +4,7 @@
     <string name="export_diagnostics">导出诊断</string>
     <string name="anonymous_telemetry">匿名遥测</string>
     <string name="anonymous_telemetry_summary">仅包含聚合延迟和错误计数</string>
+    <string name="anonymous_telemetry_unavailable">此构建未配置匿名遥测后端</string>
     <string name="asr_first_token_latency">ASR 首字延迟 P50 / P95</string>
     <string name="translation_latency">翻译延迟 P50 / P95</string>
     <string name="dropped_frames">丢帧数</string>

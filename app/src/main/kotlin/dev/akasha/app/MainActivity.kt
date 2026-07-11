@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +58,7 @@ import dev.akasha.feature.settings.SettingsScreen
 import dev.akasha.feature.diagnostics.DiagnosticsReporter
 import dev.akasha.feature.diagnostics.DiagnosticsScreen
 import dev.akasha.feature.diagnostics.DiagnosticsSnapshot
+import dev.akasha.feature.diagnostics.AnonymousErrorCode
 import dev.akasha.feature.session.MicrophoneMode
 import dev.akasha.feature.session.OverlayPermission
 import dev.akasha.feature.session.SessionOutputMode
@@ -64,6 +66,7 @@ import dev.akasha.feature.session.SessionScreen
 import dev.akasha.feature.session.SubtitleOverlayService
 import dev.akasha.engine.pipeline.SessionUiState
 import dev.akasha.engine.pipeline.MtUiState
+import dev.akasha.engine.pipeline.PipelineFailureReporter
 import dev.akasha.core.model.VoiceSpec
 import dev.akasha.provider.systemtts.SystemTtsProvider
 import okhttp3.OkHttpClient
@@ -82,8 +85,22 @@ class MainActivity : ComponentActivity() {
     private val providerProbe by lazy { ProviderProbe(OkHttpClient(), apiKeyStore, debugCleartextHosts) }
     private val sessionStore by lazy { RoomSessionSnapshotStore.create(applicationContext) }
     private val localTranslator by lazy { AndroidLocalMachineTranslator(applicationContext) }
+    private val telemetryController by lazy {
+        AnonymousTelemetryController(
+            AnonymousTelemetryUploader.createOrNull(
+                BuildConfig.ANONYMOUS_TELEMETRY_ENDPOINT,
+                BuildConfig.ANONYMOUS_TELEMETRY_CERTIFICATE_PIN,
+            ),
+        )
+    }
     private val sessionRuntime by lazy {
-        AppSessionRuntime(applicationContext, settingsRepository, sessionStore, localTranslator)
+        AppSessionRuntime(
+            applicationContext,
+            settingsRepository,
+            sessionStore,
+            localTranslator,
+            PipelineFailureReporter { telemetryController.record(it.toAnonymousErrorCode()) },
+        )
     }
     private val systemTts by lazy { SystemTtsProvider(applicationContext) }
     private val playbackController by lazy {
@@ -94,10 +111,12 @@ class MainActivity : ComponentActivity() {
             reporter = object : TtsPlaybackReporter {
                 override fun onProviderFailure(providerId: String, error: Throwable) {
                     diagnosticsReporter.record("tts_provider_failure:$providerId:${error.javaClass.simpleName}")
+                    telemetryController.record(AnonymousErrorCode.TtsProvider)
                 }
 
                 override fun onRequestFailure(forced: Boolean) {
                     diagnosticsReporter.record("tts_request_failure")
+                    telemetryController.record(AnonymousErrorCode.TtsRequest)
                     if (forced) showTtsUnavailable()
                 }
 
@@ -105,6 +124,7 @@ class MainActivity : ComponentActivity() {
                     diagnosticsReporter.record(
                         "tts_playback_failure:${error?.javaClass?.simpleName ?: "focus_denied"}",
                     )
+                    telemetryController.record(AnonymousErrorCode.TtsPlayback)
                     if (forced) showTtsUnavailable()
                 }
             },
@@ -120,6 +140,7 @@ class MainActivity : ComponentActivity() {
             AndroidCommunicationRoutePlatform(applicationContext),
             diagnostics = RouteDiagnostics { event ->
                 diagnosticsReporter.record("audio_route:${event.operation}:${event.reason}")
+                telemetryController.record(AnonymousErrorCode.AudioRoute)
             },
             notifier = RouteNotifier {
                 runOnUiThread {
@@ -245,8 +266,34 @@ class MainActivity : ComponentActivity() {
                         NetworkAccessPolicy.offlineOnly = routing?.offlineOnly ?: false
                     }
                     val privacyPrefs = remember { getSharedPreferences("privacy", MODE_PRIVATE) }
+                    val telemetryAvailable = telemetryController.available
                     var anonymousTelemetry by remember {
-                        mutableStateOf(privacyPrefs.getBoolean("anonymous_telemetry", false))
+                        mutableStateOf(
+                            telemetryAvailable && privacyPrefs.getBoolean("anonymous_telemetry", false),
+                        )
+                    }
+                    val latestRuntimeDiagnostics = rememberUpdatedState(runtimeDiagnostics)
+                    LaunchedEffect(anonymousTelemetry, telemetryAvailable, routing?.offlineOnly) {
+                        val canUpload = canUploadAnonymousTelemetry(
+                            anonymousTelemetry,
+                            telemetryAvailable,
+                            routing?.offlineOnly,
+                        )
+                        if (!canUpload) return@LaunchedEffect
+                        while (true) {
+                            val current = latestRuntimeDiagnostics.value
+                            telemetryController.uploadIfEnabled(
+                                enabled = true,
+                                snapshot = DiagnosticsSnapshot(
+                                    asrFirstTokenP50Ms = current.asrFirstResultP50Ms,
+                                    asrFirstTokenP95Ms = current.asrFirstResultP95Ms,
+                                    translationP50Ms = current.translationP50Ms,
+                                    translationP95Ms = current.translationP95Ms,
+                                    droppedFrames = captureBinder?.droppedChunks?.value ?: 0,
+                                ),
+                            )
+                            delay(TELEMETRY_INTERVAL_MS)
+                        }
                     }
                     var showPrivacyNotice by remember {
                         mutableStateOf(!privacyPrefs.getBoolean("third_party_notice_acknowledged", false))
@@ -331,7 +378,7 @@ class MainActivity : ComponentActivity() {
                                 networkState = networkQualityLabel(runtimeDiagnostics.networkQuality),
                                 networkRttMs = runtimeDiagnostics.networkRttMs,
                                 thermalState = thermalStateLabel(),
-                                modelVersion = sessionState.route?.asr?.name
+                                modelVersion = runtimeDiagnostics.asrModelVersion
                                     ?: getString(R.string.diagnostics_model_not_configured),
                             )
                             delay(1_000)
@@ -347,9 +394,11 @@ class MainActivity : ComponentActivity() {
                                 exportLauncher.launch("akasha-diagnostics.log")
                             },
                             anonymousTelemetryEnabled = anonymousTelemetry,
+                            anonymousTelemetryAvailable = telemetryAvailable,
                             onAnonymousTelemetryChanged = {
-                                anonymousTelemetry = it
-                                privacyPrefs.edit().putBoolean("anonymous_telemetry", it).apply()
+                                val enabled = it && telemetryAvailable
+                                anonymousTelemetry = enabled
+                                privacyPrefs.edit().putBoolean("anonymous_telemetry", enabled).apply()
                             },
                         )
                     } else if (settingsVisible) {
@@ -547,6 +596,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val DEBUG_TEST_API_HOST = "ag.chaoxi.online"
+        const val TELEMETRY_INTERVAL_MS = 15 * 60 * 1_000L
         val DEFAULT_ENGLISH_VOICE = VoiceSpec("system-en", "System English", "en-US")
     }
 }

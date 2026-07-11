@@ -8,6 +8,14 @@
 - In online modes, redacted text and/or current speech audio is sent directly to providers configured by the user. Akasha does not control provider retention, training, access, or deletion policies.
 - API keys are stored with Android encrypted preferences and are never included in exports.
 
+## Optional anonymous telemetry
+
+- Anonymous telemetry is disabled by default. Builds without both an app-owned endpoint and certificate pin expose the feature as unavailable and cannot construct an upload request.
+- After explicit opt-in, Akasha sends only ASR and translation latency percentiles, dropped-frame totals, and counters keyed by a fixed error-code enum. Payloads contain no transcript, translation, explanation, provider/model name, device identifier, account identifier, audio, or arbitrary string field.
+- Error counters are process-local aggregates. They are not a second event log and are discarded when the process exits.
+- The opt-in preference is excluded from Android cloud backup and device transfer, so a new device requires a fresh user choice.
+- The optional endpoint must use HTTPS and a configured SHA-256 certificate pin. `offlineOnly` remains authoritative and blocks the telemetry transport before socket I/O.
+
 ## Network controls
 
 - `offlineOnly` is enforced by a transport interceptor shared by every OkHttp client. When enabled, requests fail before socket I/O.

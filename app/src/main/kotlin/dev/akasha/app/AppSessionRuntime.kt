@@ -21,6 +21,7 @@ import dev.akasha.engine.pipeline.DeviceStatus
 import dev.akasha.engine.pipeline.ExplanationRouter
 import dev.akasha.engine.pipeline.MachineRoute
 import dev.akasha.engine.pipeline.NetworkQuality
+import dev.akasha.engine.pipeline.PipelineFailureReporter
 import dev.akasha.engine.pipeline.PipelineLatencyMetric
 import dev.akasha.engine.pipeline.PipelineLatencyReporter
 import dev.akasha.engine.pipeline.SessionOrchestrator
@@ -35,6 +36,7 @@ import dev.akasha.provider.api.AsrProvider
 import dev.akasha.provider.openai.OpenAiAsrProvider
 import dev.akasha.provider.openai.OpenAiLlmProvider
 import dev.akasha.provider.localasr.LocalAsrProvider
+import dev.akasha.provider.localasr.LocalAsrModels
 import java.io.Closeable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +60,7 @@ class AppSessionRuntime(
     private val settings: SettingsRepository,
     private val snapshots: SessionSnapshotStore,
     private val localTranslator: LocalMachineTranslator? = null,
+    private val failureReporter: PipelineFailureReporter = PipelineFailureReporter { },
 ) : Closeable {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -101,6 +104,7 @@ class AppSessionRuntime(
                     networkRttMs = null,
                     batteryPercent = 100,
                     thermalThrottling = false,
+                    asrModelVersion = null,
                 )
             }
             return
@@ -189,9 +193,27 @@ class AppSessionRuntime(
             explanationRouter = explanationRouter,
             snapshots = snapshots,
             latencyReporter = latencyReporter,
+            failureReporter = failureReporter,
         )
         orchestrator = runtime
-        stateJob = scope.launch { runtime.state.collect { mutableState.value = it } }
+        val cloudAsrModel = built.asr?.let {
+            asrProfile?.asrModel?.takeIf(String::isNotBlank) ?: OpenAiAsrProvider.DEFAULT_ASR_MODEL
+        }
+        val localAsrModel = built.localAsr?.let { LocalAsrModels.ZIPFORMER_ZH_14M_MOBILE.id }
+        stateJob = scope.launch {
+            runtime.state.collect { session ->
+                mutableState.value = session
+                mutableDiagnostics.update { current ->
+                    current.copy(
+                        asrModelVersion = resolveAsrModelVersion(
+                            session.route?.asr,
+                            cloudAsrModel,
+                            localAsrModel,
+                        ),
+                    )
+                }
+            }
+        }
     }
 
     private fun closeGraph() {
@@ -259,7 +281,22 @@ internal data class AppRuntimeDiagnostics(
     val asrFirstResultP95Ms: Long? = null,
     val translationP50Ms: Long? = null,
     val translationP95Ms: Long? = null,
+    val asrModelVersion: String? = null,
 )
+
+internal fun resolveAsrModelVersion(
+    route: AsrRoute?,
+    cloudModel: String?,
+    localModel: String?,
+): String? = when (route) {
+    AsrRoute.Cloud,
+    AsrRoute.CloudDegradedPartial,
+    -> cloudModel
+    AsrRoute.Local -> localModel
+    AsrRoute.Stop,
+    null,
+    -> null
+}
 
 private class CloudExplanationRouter(
     private val agent: ExplanationAgent?,

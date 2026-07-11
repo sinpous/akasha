@@ -49,6 +49,7 @@ class SessionOrchestrator(
     private val explanationRouter: ExplanationRouter,
     private val snapshots: SessionSnapshotStore,
     private val latencyReporter: PipelineLatencyReporter = PipelineLatencyReporter { _, _ -> },
+    private val failureReporter: PipelineFailureReporter = PipelineFailureReporter { },
     private val elapsedRealtimeNanos: () -> Long = android.os.SystemClock::elapsedRealtimeNanos,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val nowMs: () -> Long = System::currentTimeMillis,
@@ -164,6 +165,7 @@ class SessionOrchestrator(
                     }
                 }
                 is AsrEvent.Error -> {
+                    reportFailure(PipelineFailureMetric.AsrProvider)
                     val route = mutableState.value.route?.asr
                     if ((route == AsrRoute.Cloud || route == AsrRoute.CloudDegradedPartial) && localModelReady.value) {
                         forceLocalAsr.value = true
@@ -199,6 +201,16 @@ class SessionOrchestrator(
 
     private fun onTranslation(event: TranslationEvent) {
         recordTranslationTiming(event)
+        if (!event.isDraft) {
+            when (event) {
+                is TranslationEvent.Dropped -> reportFailure(PipelineFailureMetric.TranslationDropped)
+                is TranslationEvent.Unavailable -> reportFailure(PipelineFailureMetric.TranslationUnavailable)
+                is TranslationEvent.Started,
+                is TranslationEvent.Delta,
+                is TranslationEvent.Completed,
+                -> Unit
+            }
+        }
         updateItem(event.key) { item ->
             when (event) {
                 is TranslationEvent.Started -> item.copy(mtState = if (event.isDraft) MtUiState.Draft else MtUiState.Pending)
@@ -260,6 +272,7 @@ class SessionOrchestrator(
     }
 
     private fun onExplanation(event: ExplanationEvent) {
+        if (event is ExplanationEvent.Failed) reportFailure(PipelineFailureMetric.Explanation)
         updateItem(event.utteranceId) { item ->
             when (event) {
                 is ExplanationEvent.Completed -> item.copy(
@@ -280,6 +293,14 @@ class SessionOrchestrator(
             val updated = current.utterances.toMutableList()
             updated[index] = transform(updated[index])
             current.copy(utterances = updated)
+        }
+    }
+
+    private fun reportFailure(metric: PipelineFailureMetric) {
+        try {
+            failureReporter.record(metric)
+        } catch (_: Exception) {
+            // Diagnostics must never cancel recognition, translation, or explanation work.
         }
     }
 

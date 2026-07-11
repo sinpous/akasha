@@ -73,6 +73,7 @@ class SessionOrchestratorTest {
             InMemorySnapshots(),
             cloud,
             local,
+            failureReporter = PipelineFailureReporter { error("diagnostic sink failed") },
         )
         runCurrent()
 
@@ -201,6 +202,48 @@ class SessionOrchestratorTest {
         orchestrator.close()
     }
 
+    @Test
+    fun `failure reporter emits text-free terminal categories`() = runTest {
+        val asrEvents = MutableSharedFlow<AsrEvent>(extraBufferCapacity = 2)
+        val translationEvents = MutableSharedFlow<TranslationEvent>(extraBufferCapacity = 2)
+        val explanations = RecordingExplanationRouter()
+        val failures = RecordingFailureReporter()
+        val provider = ControlledAsrProvider(asrEvents)
+        val orchestrator = orchestrator(
+            audio = emptyFlow(),
+            network = MutableStateFlow(NetworkQuality.Good),
+            snapshots = InMemorySnapshots(),
+            cloud = provider,
+            local = provider,
+            explanationRouter = explanations,
+            translationRouter = TranslationRouter { _, _ -> translationEvents },
+            failureReporter = failures,
+        )
+        runCurrent()
+
+        try {
+            asrEvents.emit(
+                AsrEvent.Error(AsrError(ProviderError.Code.NETWORK, "sensitive provider message"), true),
+            )
+            runCurrent()
+            translationEvents.emit(TranslationEvent.Dropped("draft", "source text", true))
+            translationEvents.emit(TranslationEvent.Unavailable("final", "source text", false))
+            explanations.fail("missing")
+            runCurrent()
+
+            assertEquals(
+                mapOf(
+                    PipelineFailureMetric.AsrProvider to 1,
+                    PipelineFailureMetric.TranslationUnavailable to 1,
+                    PipelineFailureMetric.Explanation to 1,
+                ),
+                failures.samples.groupingBy { it }.eachCount(),
+            )
+        } finally {
+            orchestrator.close()
+        }
+    }
+
     private fun TestScope.orchestrator(
         audio: Flow<AudioChunk>,
         network: MutableStateFlow<NetworkQuality>,
@@ -210,6 +253,7 @@ class SessionOrchestratorTest {
         explanationRouter: ExplanationRouter = NoOpExplanationRouter,
         translationRouter: TranslationRouter? = null,
         latencyReporter: PipelineLatencyReporter = PipelineLatencyReporter { _, _ -> },
+        failureReporter: PipelineFailureReporter = PipelineFailureReporter { },
         elapsedRealtimeNanos: () -> Long = { testScheduler.currentTime * 1_000_000L },
     ) = SessionOrchestrator(
         audio = audio,
@@ -241,6 +285,7 @@ class SessionOrchestratorTest {
         explanationRouter = explanationRouter,
         snapshots = snapshots,
         latencyReporter = latencyReporter,
+        failureReporter = failureReporter,
         elapsedRealtimeNanos = elapsedRealtimeNanos,
         dispatcher = StandardTestDispatcher(testScheduler),
         snapshotIntervalMs = 5_000,
@@ -298,6 +343,10 @@ class SessionOrchestratorTest {
         fun complete(utteranceId: String, summary: String) {
             check(mutableEvents.tryEmit(ExplanationEvent.Completed(utteranceId, Explanation(summary))))
         }
+
+        fun fail(utteranceId: String) {
+            check(mutableEvents.tryEmit(ExplanationEvent.Failed(utteranceId)))
+        }
     }
 
     private class ControlledAsrProvider(
@@ -314,6 +363,13 @@ class SessionOrchestratorTest {
         val samples = mutableListOf<Pair<PipelineLatencyMetric, Long>>()
         override fun record(metric: PipelineLatencyMetric, durationNanos: Long) {
             samples += metric to durationNanos
+        }
+    }
+
+    private class RecordingFailureReporter : PipelineFailureReporter {
+        val samples = mutableListOf<PipelineFailureMetric>()
+        override fun record(metric: PipelineFailureMetric) {
+            samples += metric
         }
     }
 

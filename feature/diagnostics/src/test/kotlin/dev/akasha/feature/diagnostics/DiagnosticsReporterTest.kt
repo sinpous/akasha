@@ -1,7 +1,9 @@
 package dev.akasha.feature.diagnostics
 
 import java.nio.file.Files
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -18,8 +20,20 @@ class DiagnosticsReporterTest {
     }
 
     @Test fun `anonymous payload cannot contain text`() {
-        val payload = DiagnosticsSnapshot(droppedFrames = 2).toAnonymousPayload(mapOf("NETWORK" to 1))
+        val payload = DiagnosticsSnapshot(droppedFrames = 2).toAnonymousPayload(
+            mapOf(AnonymousErrorCode.AsrProvider to 1),
+        )
         assertEqualsFields(payload)
+        assertEquals(setOf(AnonymousErrorCode.AsrProvider), payload.errorCounts.keys)
+    }
+
+    @Test fun `anonymous payload rejects invalid aggregate values`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            DiagnosticsSnapshot().toAnonymousPayload(mapOf(AnonymousErrorCode.AsrProvider to -1L))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AnonymousTelemetryPayload(-1, null, null, null, 0, emptyMap())
+        }
     }
 
     private fun assertEqualsFields(payload: AnonymousTelemetryPayload) {

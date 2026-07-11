@@ -17,6 +17,18 @@ data class DiagnosticsSnapshot(
     val modelVersion: String = "Not loaded",
 )
 
+/** Fixed wire-safe failure categories; callers cannot attach provider IDs or message text. */
+enum class AnonymousErrorCode(val wireName: String) {
+    AsrProvider("asr_provider"),
+    TranslationDropped("translation_dropped"),
+    TranslationUnavailable("translation_unavailable"),
+    Explanation("explanation"),
+    TtsProvider("tts_provider"),
+    TtsRequest("tts_request"),
+    TtsPlayback("tts_playback"),
+    AudioRoute("audio_route"),
+}
+
 /** Aggregated-only anonymous telemetry. No text fields are representable here. */
 data class AnonymousTelemetryPayload(
     val asrFirstTokenP50Ms: Long?,
@@ -24,10 +36,23 @@ data class AnonymousTelemetryPayload(
     val translationP50Ms: Long?,
     val translationP95Ms: Long?,
     val droppedFrames: Long,
-    val errorCounts: Map<String, Long>,
-)
+    val errorCounts: Map<AnonymousErrorCode, Long>,
+) {
+    init {
+        require(
+            listOfNotNull(
+                asrFirstTokenP50Ms,
+                asrFirstTokenP95Ms,
+                translationP50Ms,
+                translationP95Ms,
+            ).all { it >= 0 },
+        )
+        require(droppedFrames >= 0)
+        require(errorCounts.values.all { it >= 0 })
+    }
+}
 
-fun DiagnosticsSnapshot.toAnonymousPayload(errorCounts: Map<String, Long>) = AnonymousTelemetryPayload(
+fun DiagnosticsSnapshot.toAnonymousPayload(errorCounts: Map<AnonymousErrorCode, Long>) = AnonymousTelemetryPayload(
     asrFirstTokenP50Ms,
     asrFirstTokenP95Ms,
     translationP50Ms,
