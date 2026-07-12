@@ -61,7 +61,7 @@ class OpenAiHttpClient(
 
     private fun authenticated(request: Request): Request = request.newBuilder().apply {
         config.apiKey.takeIf(String::isNotBlank)?.let { header("Authorization", "Bearer $it") }
-        config.extraHeaders.forEach { (name, value) -> header(name, value) }
+        config.extraHeaders.forEach { (name, value) -> header(name.trim(), value.trim()) }
     }.build()
 
     private fun Response.isRetryable(): Boolean = code == 429 || code >= 500

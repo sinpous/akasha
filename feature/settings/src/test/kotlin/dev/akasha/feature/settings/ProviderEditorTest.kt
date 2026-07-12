@@ -124,6 +124,29 @@ class ProviderEditorTest {
     }
 
     @Test
+    fun `connection and save validation reject unsafe extra headers`() {
+        val base = ProviderEditor(
+            displayName = "Provider",
+            baseUrl = "https://example.com/v1",
+            chatModel = "chat",
+        )
+        val cases = listOf(
+            listOf(HeaderField(key = " authorization ", value = "Bearer shadow")) to
+                R.string.authorization_header_reserved,
+            listOf(HeaderField(key = "X-Tenant", value = "a"), HeaderField(key = "x-tenant", value = "b")) to
+                R.string.duplicate_header_name,
+            listOf(HeaderField(key = "Bad Header", value = "value")) to R.string.invalid_extra_header,
+            listOf(HeaderField(key = "X-Test", value = "first\nsecond")) to R.string.invalid_extra_header,
+        )
+
+        cases.forEach { (headers, expected) ->
+            val editor = base.copy(headers = headers)
+            assertEquals(expected, validateConnectionEditor(editor, emptySet()))
+            assertEquals(expected, validateEditor(editor, emptySet()))
+        }
+    }
+
+    @Test
     fun `realtime asr validation requires secure public or local cleartext websocket`() {
         val editor = ProviderEditor(
             displayName = "Realtime ASR",

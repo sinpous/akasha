@@ -70,6 +70,18 @@ class AppProviderConfigTest {
         assertEquals("wss://api.example.com/v1/realtime", config?.realtimeWsUrl)
     }
 
+    @Test
+    fun `runtime rejects persisted reserved or malformed extra headers`() {
+        val settings = StubSettingsRepository(mapOf("ref" to "secret"))
+        listOf(
+            mapOf("Authorization" to "Bearer shadow"),
+            mapOf("Bad Header" to "value"),
+        ).forEach { headers ->
+            val configured = profile("https://api.example.com/v1", "ref").copy(extraHeaders = headers)
+            assertNull(configured.toOpenAiConfig(settings))
+        }
+    }
+
     private fun profile(baseUrl: String, apiKeyRef: String = "") = ProviderProfile(
         uuid = "provider",
         displayName = "Provider",

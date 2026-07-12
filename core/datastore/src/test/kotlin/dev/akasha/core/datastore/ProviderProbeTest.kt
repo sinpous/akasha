@@ -45,7 +45,8 @@ class ProviderProbeTest {
     fun `chat probe lists models and sends authentication`() = runTest {
         server.enqueue(MockResponse().setBody("""{"data":[{"id":"model-a"},{"id":"model-b","extra":1}]}"""))
 
-        val result = probe.probe(profile(ProviderKind.CHAT)) as ProbeResult.Ok
+        val configured = profile(ProviderKind.CHAT).copy(extraHeaders = mapOf(" X-Probe " to " header-value "))
+        val result = probe.probe(configured) as ProbeResult.Ok
         val request = server.takeRequest()
 
         assertEquals(listOf("model-a", "model-b"), result.models)
@@ -82,6 +83,8 @@ class ProviderProbeTest {
         assertEquals("POST", chatRequest.method)
         assertEquals("Bearer one-time-key", modelsRequest.getHeader("Authorization"))
         assertEquals("Bearer one-time-key", chatRequest.getHeader("Authorization"))
+        assertEquals("header-value", modelsRequest.getHeader("X-Probe"))
+        assertEquals("header-value", chatRequest.getHeader("X-Probe"))
         assertTrue(chatRequest.body.readUtf8().contains("\"model\":\"chat-test\""))
     }
 
@@ -255,12 +258,15 @@ class ProviderProbeTest {
     }
 
     @Test
-    fun `invalid request metadata becomes a structured unexpected failure`() = runTest {
-        val invalid = profile(ProviderKind.TTS).copy(extraHeaders = mapOf("Bad Header" to "value"))
+    fun `invalid and reserved request headers are rejected before transport`() = runTest {
+        val profiles = listOf(
+            profile(ProviderKind.TTS).copy(extraHeaders = mapOf("Bad Header" to "value")),
+            profile(ProviderKind.TTS).copy(extraHeaders = mapOf("Authorization" to "Bearer shadow")),
+        )
 
-        val result = probe.probe(invalid) as ProbeResult.Unexpected
-
-        assertEquals("IllegalArgumentException", result.errorType)
+        profiles.forEach { invalid ->
+            assertInstanceOf(ProbeResult.SchemaMismatch::class.java, probe.probe(invalid))
+        }
         assertEquals(0, server.requestCount)
     }
 

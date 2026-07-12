@@ -43,6 +43,14 @@ uses `https://open.bigmodel.cn/api/paas/v4/`. Akasha accepts a terminal `/vN`
 version segment, with or without the trailing slash, and appends provider-neutral
 paths such as `chat/completions` without rewriting the version.
 
+## Extra headers
+
+Use extra headers only for provider metadata such as tenant, referrer, or title
+fields. Do not add `Authorization`: Akasha derives it from the encrypted API key
+and applies the same value to model discovery, connection-test fallback, and
+runtime traffic. Header names are case-insensitively unique; malformed names,
+line breaks, and excessive values are rejected before a probe or profile write.
+
 ## Optional realtime ASR
 
 If an OpenAI-compatible provider publishes a realtime transcription WebSocket,

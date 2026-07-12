@@ -95,6 +95,17 @@ class SettingsRepositoryTest {
         assertEquals(stored, repository.observeProfiles().first().single())
     }
 
+    @Test
+    fun `invalid headers are rejected before storing profile or key`() = runTest {
+        val keys = FakeApiKeyStore()
+        val repository = repository(directory.resolve("headers.pb").toFile(), keys)
+        val invalid = profile(extraHeaders = mapOf("Authorization" to "Bearer shadow"))
+
+        assertTrue(repository.upsert(invalid, "secret").isFailure)
+        assertTrue(repository.observeProfiles().first().isEmpty())
+        assertNull(keys.get(invalid.apiKeyRef))
+    }
+
     private fun TestScope.repository(file: java.io.File, keys: ApiKeyStore): DataStoreSettingsRepository {
         val dataStore = DataStoreFactory.create(
             serializer = SettingsStateSerializer,

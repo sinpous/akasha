@@ -61,6 +61,9 @@
     <string name="add_header">添加请求头</string>
     <string name="header_name">名称</string>
     <string name="header_value">值</string>
+    <string name="authorization_header_reserved">Authorization 由 API Key 自动设置，请删除此请求头</string>
+    <string name="duplicate_header_name">附加请求头名称不能重复</string>
+    <string name="invalid_extra_header">附加请求头名称或值无效</string>
     <string name="provider_enabled">启用此服务</string>
     <string name="test_connection">测试连接</string>
     <string name="invalid_base_url">请输入带版本路径的安全 API 地址（如以 /v1 结尾）；HTTP 仅支持本机或私网</string>

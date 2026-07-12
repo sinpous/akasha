@@ -1,6 +1,7 @@
 package dev.akasha.provider.openai
 
 import dev.akasha.core.common.NetworkEndpointPolicy
+import dev.akasha.core.common.ProviderHeaderPolicy
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -32,8 +33,8 @@ data class OpenAiConfig(
                 "Realtime ASR URL must use wss, or ws for an allowed cleartext host"
             }
         }
-        require(extraHeaders.keys.none { it.equals("Authorization", ignoreCase = true) }) {
-            "Authorization must be configured through apiKey"
+        require(ProviderHeaderPolicy.validate(extraHeaders) == null) {
+            "Extra headers must be valid and Authorization must be configured through apiKey"
         }
         require(certificatePins.all { it.startsWith("sha256/") }) { "Certificate pins must use sha256/" }
     }

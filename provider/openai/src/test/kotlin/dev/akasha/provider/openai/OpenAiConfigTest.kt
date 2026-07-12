@@ -68,4 +68,18 @@ class OpenAiConfigTest {
             )
         }
     }
+
+    @Test
+    fun `extra headers reject authorization duplicates and malformed values`() {
+        listOf(
+            mapOf("Authorization" to "Bearer shadow"),
+            mapOf("X-Tenant" to "a", "x-tenant" to "b"),
+            mapOf("Bad Header" to "value"),
+            mapOf("X-Test" to "first\nsecond"),
+        ).forEach { headers ->
+            assertThrows(IllegalArgumentException::class.java) {
+                OpenAiConfig("headers", "https://example.com/v1", "key", extraHeaders = headers)
+            }
+        }
+    }
 }

@@ -77,6 +77,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.akasha.core.common.NetworkEndpointPolicy
+import dev.akasha.core.common.ProviderHeaderError
+import dev.akasha.core.common.ProviderHeaderPolicy
 import dev.akasha.core.datastore.BaseUrlValidation
 import dev.akasha.core.datastore.BaseUrlValidator
 import dev.akasha.core.datastore.ProbeResult
@@ -375,6 +377,13 @@ private fun ProviderEditPage(
     var connection by remember { mutableStateOf<ConnectionState>(ConnectionState.Idle) }
     var validationError by remember { mutableStateOf<Int?>(null) }
     val operationFailedMessage = stringResource(R.string.operation_failed)
+    val headerErrorText = when (val error = validationError) {
+        R.string.authorization_header_reserved,
+        R.string.duplicate_header_name,
+        R.string.invalid_extra_header,
+        -> stringResource(error)
+        else -> null
+    }
 
     Scaffold(
         topBar = {
@@ -553,6 +562,7 @@ private fun ProviderEditPage(
             item {
                 HeadersEditor(
                     headers = state.headers,
+                    errorText = headerErrorText,
                     onChange = { state = state.copy(headers = it) },
                 )
             }
@@ -678,7 +688,11 @@ private fun ModelField(
 }
 
 @Composable
-private fun HeadersEditor(headers: List<HeaderField>, onChange: (List<HeaderField>) -> Unit) {
+private fun HeadersEditor(
+    headers: List<HeaderField>,
+    errorText: String?,
+    onChange: (List<HeaderField>) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.extra_headers), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -706,6 +720,13 @@ private fun HeadersEditor(headers: List<HeaderField>, onChange: (List<HeaderFiel
                     Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
                 }
             }
+        }
+        errorText?.let { message ->
+            Text(
+                message,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }
@@ -1311,14 +1332,21 @@ private fun probeResultText(result: ProbeResult): String = when (result) {
     is ProbeResult.SchemaMismatch -> stringResource(R.string.probe_schema_mismatch)
 }
 
-internal fun validateConnectionEditor(editor: ProviderEditor, allowedCleartextHosts: Set<String>): Int? = when {
-    editor.displayName.isBlank() -> R.string.provider_name_required
-    BaseUrlValidator.validate(editor.baseUrl, allowedCleartextHosts) !is BaseUrlValidation.Valid -> R.string.invalid_base_url
-    editor.kinds.isEmpty() -> R.string.capability_required
-    ProviderKind.ASR in editor.kinds && editor.realtimeWsUrl.isNotBlank() &&
-        !NetworkEndpointPolicy.isValidRealtimeWebSocketUrl(editor.realtimeWsUrl, allowedCleartextHosts) ->
-        R.string.invalid_realtime_asr_url
-    else -> null
+internal fun validateConnectionEditor(editor: ProviderEditor, allowedCleartextHosts: Set<String>): Int? {
+    val headerError = ProviderHeaderPolicy.validate(editor.headers.map { it.key to it.value })
+    return when {
+        editor.displayName.isBlank() -> R.string.provider_name_required
+        BaseUrlValidator.validate(editor.baseUrl, allowedCleartextHosts) !is BaseUrlValidation.Valid ->
+            R.string.invalid_base_url
+        editor.kinds.isEmpty() -> R.string.capability_required
+        headerError == ProviderHeaderError.RESERVED_AUTHORIZATION -> R.string.authorization_header_reserved
+        headerError == ProviderHeaderError.DUPLICATE_NAME -> R.string.duplicate_header_name
+        headerError == ProviderHeaderError.MALFORMED -> R.string.invalid_extra_header
+        ProviderKind.ASR in editor.kinds && editor.realtimeWsUrl.isNotBlank() &&
+            !NetworkEndpointPolicy.isValidRealtimeWebSocketUrl(editor.realtimeWsUrl, allowedCleartextHosts) ->
+            R.string.invalid_realtime_asr_url
+        else -> null
+    }
 }
 
 internal fun validateEditor(editor: ProviderEditor, allowedCleartextHosts: Set<String>): Int? =

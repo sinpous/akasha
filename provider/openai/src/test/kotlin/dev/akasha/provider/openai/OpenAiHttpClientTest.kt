@@ -27,7 +27,7 @@ class OpenAiHttpClientTest {
     @Test
     fun `adds bearer and extra headers`() = runTest {
         server.enqueue(MockResponse().setBody("ok"))
-        client(extraHeaders = mapOf("X-Tenant" to "acme")).execute(::request).close()
+        client(extraHeaders = mapOf(" X-Tenant " to " acme ")).execute(::request).close()
         val request = server.takeRequest()
         assertEquals("Bearer test-key", request.getHeader("Authorization"))
         assertEquals("acme", request.getHeader("X-Tenant"))

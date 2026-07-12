@@ -78,6 +78,9 @@ Verified:
 - Chat connection testing now supports gateways without a model-list route. After `/models` is explicitly unavailable or returns a nonstandard schema, a profile with a configured Chat model sends one fixed one-token `/chat/completions` probe within the original total timeout; both requests use the same in-memory credential and extra headers.
 - The fallback is provider-neutral and does not mask authentication, rate-limit, timeout, or ordinary server failures. A missing Chat model preserves the original model-list failure, while both response paths retain bounded body reads and cancellation-safe OkHttp ownership.
 - The final S45 Release installed directly over existing app data and completed a 945 ms cold start. Five seconds later PID `15563` was alive, `MainActivity` remained resumed, the microphone foreground service was active with type `0x80`, the crash buffer was empty, and the package was not debuggable.
+- Extra provider headers now use one policy in the editor, connection probe, DataStore persistence, and OpenAI-compatible runtime. `Authorization`, case-insensitive duplicate names, malformed names or values, newline injection, and excessive header data are rejected before network or storage access; accepted names and values are trimmed consistently, while the encrypted API-key field remains the only source of `Authorization`.
+- DataStore validates a profile before storing its API key, preventing an invalid header profile from leaving an orphaned credential. Runtime construction independently revalidates persisted profiles, so legacy or externally modified invalid data cannot reach OkHttp.
+- The final S46 Release installed directly over existing app data and completed a 998 ms cold start. Five seconds later PID `16500` was alive, `MainActivity` remained resumed, the microphone foreground service was active with type `0x80`, the crash buffer was empty, and the package was not debuggable.
 
 Build evidence:
 
@@ -176,5 +179,12 @@ Build evidence:
 - S45 Gradle-signed Release APK: v2 signed, SHA-256 `3f2e560fb7d2f8e9ebb7a33f7c34014753b3394790b191dd8406faf8ada09836`.
 - S45 Gradle-signed Release AAB: SHA-256 `1b880a3af6662e761a6aab2c5a9623cdbcd7f16d83369fda496a6129ea4a641c`.
 - S45 Release APK/AAB and source-tree credential scans passed; no supplied test key or VLESS URI is present.
+- S46 common-policy, DataStore, OpenAI provider, settings, and app-runtime tests passed in Debug and Release variants: 680 tasks succeeded in 58s. Coverage includes reserved authorization, case-insensitive duplicates, malformed names, newline injection, size limits, trimmed forwarding, pre-transport rejection, pre-key-storage rejection, and persisted-profile runtime revalidation.
+- `:feature:settings:connectedDebugAndroidTest` passed 12/12 tests on API 35 in 39s, including blocking an `Authorization` extra header before either connection probing or saving.
+- Final S46 `./gradlew build :app:bundleRelease checkModuleBoundaries --max-workers=2 --no-build-cache`: 2,225 tasks succeeded in 4m42s (288 executed and 1,937 up-to-date), including the minified benchmark variant, Debug/Release tests, Lint, R8, four-ABI native builds, module boundaries, signed APKs, and the signed Release AAB.
+- S46 Debug APK: v2 signed, SHA-256 `144064bad689957730d68cc84da51a3c7637dfb8a9fdc47e8891ecabaf43f7f1`.
+- S46 Gradle-signed Release APK: v2 signed, SHA-256 `ea9ea83cd9bb51ac4ccb738ea7dfc6379ceabc8beec428af5d274ca52eb6d8f9`.
+- S46 Gradle-signed Release AAB: SHA-256 `acc6a3031bb67679c89bdf827704a5b4d84b7a6d41e7ba3740173405f0ab13c7`.
+- S46 Release APK/AAB and source-tree credential scans passed; no supplied test key or VLESS URI is present.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

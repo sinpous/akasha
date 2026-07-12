@@ -142,6 +142,37 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun authorizationExtraHeaderIsBlockedBeforeProbeOrSave() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = FakeSettingsRepository()
+        compose.setContent {
+            MaterialTheme {
+                SettingsScreen(repository, ProviderProbe(OkHttpClient(), EmptyKeyStore()))
+            }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.add_provider)).performClick()
+        compose.onNodeWithText(context.getString(R.string.provider_name)).performTextInput("Unsafe headers")
+        compose.onNodeWithText(context.getString(R.string.base_url))
+            .performTextInput("http://127.0.0.1:11434/v1")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(5)
+        compose.onNodeWithText(context.getString(R.string.chat_model)).performTextInput("chat-test")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(6)
+        compose.onNodeWithContentDescription(context.getString(R.string.add_header)).performClick()
+        compose.onNodeWithText(context.getString(R.string.header_name)).performTextInput("Authorization")
+        compose.onNodeWithText(context.getString(R.string.header_value)).performTextInput("Bearer shadow")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(8)
+        compose.onNodeWithText(context.getString(R.string.test_connection)).performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(6)
+
+        compose.onNodeWithText(context.getString(R.string.authorization_header_reserved)).assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(8)
+        compose.onNodeWithText(context.getString(R.string.save)).performClick()
+        compose.waitForIdle()
+        assertTrue(repository.savedProfiles.isEmpty())
+    }
+
+    @Test
     fun offlinePublicProbeFinishesWithinOneAndHalfSeconds() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         compose.setContent {

@@ -1,6 +1,7 @@
 package dev.akasha.core.datastore
 
 import dev.akasha.core.common.NetworkGuard
+import dev.akasha.core.common.ProviderHeaderPolicy
 import dev.akasha.core.model.ProviderKind
 import dev.akasha.core.model.ProviderProfile
 import java.io.IOException
@@ -63,6 +64,9 @@ class ProviderProbe(
                 val validation = BaseUrlValidator.validate(profile.baseUrl, allowedCleartextHosts)
                 val baseUrl = (validation as? BaseUrlValidation.Valid)?.url
                     ?: return@withContext ProbeResult.SchemaMismatch(elapsedMs(startNanos))
+                if (ProviderHeaderPolicy.validate(profile.extraHeaders) != null) {
+                    return@withContext ProbeResult.SchemaMismatch(elapsedMs(startNanos))
+                }
                 if (!baseUrl.isLoopbackEndpoint() && !runCatching(networkAvailable).getOrDefault(true)) {
                     return@withContext ProbeResult.Timeout(elapsedMs(startNanos))
                 }
@@ -184,7 +188,7 @@ class ProviderProbe(
         apiKey?.takeIf(String::isNotBlank)?.let { key ->
             header("Authorization", "Bearer $key")
         }
-        profile.extraHeaders.forEach(::header)
+        profile.extraHeaders.forEach { (name, value) -> header(name.trim(), value.trim()) }
     }
 
     private fun mapResponse(target: ProbeTarget, response: Response, latencyMs: Long): ProbeResult = when {

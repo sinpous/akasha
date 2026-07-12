@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.dataStoreFile
+import dev.akasha.core.common.ProviderHeaderPolicy
 import dev.akasha.core.datastore.proto.SettingsStateProto
 import dev.akasha.core.model.ProviderProfile
 import dev.akasha.core.model.RoutingPolicy
@@ -43,6 +44,9 @@ class DataStoreSettingsRepository(
         dataStore.data.map { state -> if (state.hasRoutingPolicy()) state.routingPolicy.toDomain() else null }
 
     override suspend fun upsert(profile: ProviderProfile, apiKey: String?): Result<ProviderProfile> = runCatching {
+        require(ProviderHeaderPolicy.validate(profile.extraHeaders) == null) {
+            "Provider profile contains invalid extra headers"
+        }
         val keyReference = when {
             apiKey != null -> apiKeyStore.store(apiKey, profile.apiKeyRef)
             profile.apiKeyRef.isNotBlank() -> profile.apiKeyRef

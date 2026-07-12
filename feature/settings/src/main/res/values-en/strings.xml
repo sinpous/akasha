@@ -61,6 +61,9 @@
     <string name="add_header">Add header</string>
     <string name="header_name">Name</string>
     <string name="header_value">Value</string>
+    <string name="authorization_header_reserved">Authorization is set from the API key; remove this header</string>
+    <string name="duplicate_header_name">Extra header names must be unique</string>
+    <string name="invalid_extra_header">An extra header name or value is invalid</string>
     <string name="provider_enabled">Enable this provider</string>
     <string name="test_connection">Test connection</string>
     <string name="invalid_base_url">Enter a secure versioned API URL such as one ending in /v1; HTTP is limited to local or private networks</string>
