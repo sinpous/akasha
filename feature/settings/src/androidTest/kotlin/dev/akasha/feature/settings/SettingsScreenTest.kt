@@ -106,6 +106,42 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun chatOnlyGatewayFallsBackWhenModelsEndpointIsMissing() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val server = MockWebServer()
+        server.start(InetAddress.getByName("127.0.0.1"), 0)
+        try {
+            server.enqueue(MockResponse().setResponseCode(404))
+            server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"OK"}}]}"""))
+            compose.setContent {
+                MaterialTheme {
+                    SettingsScreen(FakeSettingsRepository(), ProviderProbe(OkHttpClient(), EmptyKeyStore()))
+                }
+            }
+
+            compose.onNodeWithContentDescription(context.getString(R.string.add_provider)).performClick()
+            compose.onNodeWithText(context.getString(R.string.provider_name)).performTextInput("Chat gateway")
+            compose.onNodeWithText(context.getString(R.string.base_url))
+                .performTextInput(server.url("/v1").toString().trimEnd('/'))
+            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(5)
+            compose.onNodeWithText(context.getString(R.string.chat_model)).performTextInput("chat-test")
+            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(8)
+            compose.onNodeWithText(context.getString(R.string.test_connection)).performClick()
+
+            val connectedPrefix = context.resources.getString(R.string.status_connected_ms)
+                .substringBefore('%').trim()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText(connectedPrefix, substring = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals("/v1/models", server.takeRequest(2, TimeUnit.SECONDS)?.path)
+            assertEquals("/v1/chat/completions", server.takeRequest(2, TimeUnit.SECONDS)?.path)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun offlinePublicProbeFinishesWithinOneAndHalfSeconds() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         compose.setContent {

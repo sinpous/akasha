@@ -68,9 +68,11 @@ Kind:     Chat
 Enter its API key and a chat model supported by that gateway. Based on the route
 list supplied for the project, `/chat/completions`, `/responses`, `/messages`,
 and `/embeddings` are available, but Akasha currently uses only
-`/chat/completions`. The list does not establish support for
-`/audio/transcriptions` or `/audio/speech`, so do not mark ASR/TTS capabilities
-unless those routes are separately verified.
+`/chat/completions`. Connection testing first tries `/models`; when that route
+is unavailable and a Chat model has been entered, it automatically sends a
+fixed one-token `/chat/completions` probe instead. The list does not establish
+support for `/audio/transcriptions` or `/audio/speech`, so do not mark ASR/TTS
+capabilities unless those routes are separately verified.
 
 Public cleartext HTTP is intentionally rejected in Release builds. The Debug
 channel has a narrow exception for this test host; production deployment must

@@ -67,6 +67,51 @@ class ProviderProbeTest {
     }
 
     @Test
+    fun `chat probe falls back when models endpoint is unavailable`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"OK"}}]}"""))
+
+        val result = probe.probe(profile(ProviderKind.CHAT), "one-time-key") as ProbeResult.Ok
+        val modelsRequest = server.takeRequest()
+        val chatRequest = server.takeRequest()
+
+        assertEquals(emptyList<String>(), result.models)
+        assertEquals("/v1/models", modelsRequest.path)
+        assertEquals("GET", modelsRequest.method)
+        assertEquals("/v1/chat/completions", chatRequest.path)
+        assertEquals("POST", chatRequest.method)
+        assertEquals("Bearer one-time-key", modelsRequest.getHeader("Authorization"))
+        assertEquals("Bearer one-time-key", chatRequest.getHeader("Authorization"))
+        assertTrue(chatRequest.body.readUtf8().contains("\"model\":\"chat-test\""))
+    }
+
+    @Test
+    fun `chat probe falls back when models response has a nonstandard schema`() = runTest {
+        server.enqueue(MockResponse().setBody("{}"))
+        server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"OK"}}]}"""))
+
+        assertInstanceOf(ProbeResult.Ok::class.java, probe.probe(profile(ProviderKind.CHAT)))
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `chat probe does not mask authentication failures with fallback`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(401))
+
+        assertInstanceOf(ProbeResult.Unauthorized::class.java, probe.probe(profile(ProviderKind.CHAT)))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `chat probe without a model preserves models endpoint failure`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404))
+        val withoutModel = profile(ProviderKind.CHAT).copy(chatModel = null)
+
+        assertInstanceOf(ProbeResult.NotFound::class.java, probe.probe(withoutModel))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `asr probe uploads one second silent wav`() = runTest {
         server.enqueue(MockResponse().setBody("""{"text":""}"""))
 
@@ -100,7 +145,7 @@ class ProviderProbeTest {
         server.enqueue(MockResponse().setResponseCode(401))
         assertInstanceOf(ProbeResult.Unauthorized::class.java, probe.probe(profile(ProviderKind.CHAT)))
         server.enqueue(MockResponse().setResponseCode(404))
-        assertInstanceOf(ProbeResult.NotFound::class.java, probe.probe(profile(ProviderKind.CHAT)))
+        assertInstanceOf(ProbeResult.NotFound::class.java, probe.probe(profile(ProviderKind.ASR)))
         server.enqueue(MockResponse().setResponseCode(429))
         assertInstanceOf(ProbeResult.RateLimited::class.java, probe.probe(profile(ProviderKind.CHAT)))
         server.enqueue(MockResponse().setResponseCode(503))
@@ -110,7 +155,10 @@ class ProviderProbeTest {
         val rejected = probe.probe(profile(ProviderKind.CHAT)) as ProbeResult.RequestRejected
         assertEquals(400, rejected.statusCode)
         server.enqueue(MockResponse().setBody("{}"))
-        assertInstanceOf(ProbeResult.SchemaMismatch::class.java, probe.probe(profile(ProviderKind.CHAT)))
+        assertInstanceOf(
+            ProbeResult.SchemaMismatch::class.java,
+            probe.probe(profile(ProviderKind.CHAT).copy(chatModel = null)),
+        )
         server.enqueue(MockResponse().setResponseCode(204))
         val empty = probe.probe(profile(ProviderKind.TTS)) as ProbeResult.EmptyResponse
         assertEquals(204, empty.statusCode)
@@ -249,7 +297,7 @@ class ProviderProbeTest {
     fun `oversized model response becomes a bounded schema failure`() = runTest {
         server.enqueue(MockResponse().setBody(Buffer().write(ByteArray(2 * 1024 * 1024 + 1))))
 
-        val result = probe.probe(profile(ProviderKind.CHAT))
+        val result = probe.probe(profile(ProviderKind.CHAT).copy(chatModel = null))
 
         assertInstanceOf(ProbeResult.SchemaMismatch::class.java, result)
     }

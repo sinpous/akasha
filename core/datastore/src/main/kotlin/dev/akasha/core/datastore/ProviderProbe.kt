@@ -16,6 +16,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -65,13 +66,28 @@ class ProviderProbe(
                 if (!baseUrl.isLoopbackEndpoint() && !runCatching(networkAvailable).getOrDefault(true)) {
                     return@withContext ProbeResult.Timeout(elapsedMs(startNanos))
                 }
-                val request = buildRequest(profile, baseUrl, apiKeyOverride)
+                val apiKey = apiKeyOverride ?: apiKeyStore.get(profile.apiKeyRef)
+                val request = buildRequest(profile, baseUrl, apiKey)
                 val timeoutMs = profile.timeoutMs.coerceAtLeast(1)
                 val callClient = client.newBuilder()
                     .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
                     .build()
                 withTimeoutOrNull(timeoutMs) {
-                    executeWithRetry(callClient, request, profile.kind, startNanos)
+                    val result = executeWithRetry(callClient, request, profile.kind.toProbeTarget(), startNanos)
+                    val chatModel = profile.chatModel?.trim().orEmpty()
+                    if (profile.kind == ProviderKind.CHAT &&
+                        chatModel.isNotEmpty() &&
+                        result.indicatesMissingModelsEndpoint()
+                    ) {
+                        executeWithRetry(
+                            callClient,
+                            buildChatCompletionRequest(profile, baseUrl, apiKey, chatModel),
+                            ProbeTarget.CHAT_COMPLETION,
+                            startNanos,
+                        )
+                    } else {
+                        result
+                    }
                 } ?: ProbeResult.Timeout(elapsedMs(startNanos))
             }
         } catch (cancelled: CancellationException) {
@@ -86,14 +102,14 @@ class ProviderProbe(
     private suspend fun executeWithRetry(
         callClient: OkHttpClient,
         request: Request,
-        kind: ProviderKind,
+        target: ProbeTarget,
         startNanos: Long,
     ): ProbeResult {
         repeat(retryDelaysMs.size + 1) { attempt ->
             try {
                 callClient.newCall(request).await().use { response ->
                     if (!response.isTransientFailure() || attempt == retryDelaysMs.size) {
-                        return mapResponse(kind, response, elapsedMs(startNanos))
+                        return mapResponse(target, response, elapsedMs(startNanos))
                     }
                 }
             } catch (io: IOException) {
@@ -106,7 +122,7 @@ class ProviderProbe(
         error("Probe retry loop completed without a result")
     }
 
-    private fun buildRequest(profile: ProviderProfile, baseUrl: HttpUrl, apiKeyOverride: String?): Request {
+    private fun buildRequest(profile: ProviderProfile, baseUrl: HttpUrl, apiKey: String?): Request {
         val builder = when (profile.kind) {
             ProviderKind.CHAT -> Request.Builder().url(baseUrl.appendPath("models")).get()
             ProviderKind.ASR -> {
@@ -134,24 +150,55 @@ class ProviderProbe(
                     .post(json.toRequestBody(JSON_MEDIA_TYPE))
             }
         }
-        (apiKeyOverride ?: apiKeyStore.get(profile.apiKeyRef))?.takeIf(String::isNotBlank)?.let { key ->
-            builder.header("Authorization", "Bearer $key")
-        }
-        profile.extraHeaders.forEach(builder::header)
-        return builder.build()
+        return builder.addProbeHeaders(profile, apiKey).build()
     }
 
-    private fun mapResponse(kind: ProviderKind, response: Response, latencyMs: Long): ProbeResult = when {
+    private fun buildChatCompletionRequest(
+        profile: ProviderProfile,
+        baseUrl: HttpUrl,
+        apiKey: String?,
+        model: String,
+    ): Request {
+        val body = buildJsonObject {
+            put("model", model)
+            put("stream", false)
+            put("max_tokens", 1)
+            put("messages", buildJsonArray {
+                add(buildJsonObject {
+                    put("role", "user")
+                    put("content", "Reply with OK.")
+                })
+            })
+        }.toString().toRequestBody(JSON_MEDIA_TYPE)
+        return Request.Builder()
+            .url(baseUrl.appendPath("chat", "completions"))
+            .post(body)
+            .addProbeHeaders(profile, apiKey)
+            .build()
+    }
+
+    private fun Request.Builder.addProbeHeaders(
+        profile: ProviderProfile,
+        apiKey: String?,
+    ): Request.Builder = apply {
+        apiKey?.takeIf(String::isNotBlank)?.let { key ->
+            header("Authorization", "Bearer $key")
+        }
+        profile.extraHeaders.forEach(::header)
+    }
+
+    private fun mapResponse(target: ProbeTarget, response: Response, latencyMs: Long): ProbeResult = when {
         response.code == 401 || response.code == 403 -> ProbeResult.Unauthorized(latencyMs)
         response.code == 404 -> ProbeResult.NotFound(latencyMs)
         response.code == 408 -> ProbeResult.Timeout(latencyMs)
         response.code == 429 -> ProbeResult.RateLimited(latencyMs)
         response.code >= 500 -> ProbeResult.ServerError(response.code, latencyMs)
         !response.isSuccessful -> ProbeResult.RequestRejected(response.code, latencyMs)
-        else -> when (kind) {
-            ProviderKind.CHAT -> parseModels(response, latencyMs)
-            ProviderKind.ASR -> parseAsr(response, latencyMs)
-            ProviderKind.TTS -> parseTts(response, latencyMs)
+        else -> when (target) {
+            ProbeTarget.MODELS -> parseModels(response, latencyMs)
+            ProbeTarget.CHAT_COMPLETION -> parseChatCompletion(response, latencyMs)
+            ProbeTarget.ASR -> parseAsr(response, latencyMs)
+            ProbeTarget.TTS -> parseTts(response, latencyMs)
         }
     }
 
@@ -172,6 +219,12 @@ class ProviderProbe(
         ProbeResult.Ok(emptyList(), latencyMs)
     }.getOrElse { ProbeResult.SchemaMismatch(latencyMs) }
 
+    private fun parseChatCompletion(response: Response, latencyMs: Long): ProbeResult = runCatching {
+        val root = Json.parseToJsonElement(requireNotNull(response.body).readBoundedUtf8()).jsonObject
+        check((root["choices"] as? JsonArray)?.isNotEmpty() == true)
+        ProbeResult.Ok(emptyList(), latencyMs)
+    }.getOrElse { ProbeResult.SchemaMismatch(latencyMs) }
+
     private fun parseTts(response: Response, latencyMs: Long): ProbeResult =
         if (response.body?.source()?.request(1) == true) {
             ProbeResult.Ok(emptyList(), latencyMs)
@@ -185,6 +238,21 @@ class ProviderProbe(
 
     private fun HttpUrl.isLoopbackEndpoint(): Boolean =
         host == "localhost" || host == "127.0.0.1" || host == "::1"
+
+    private fun ProviderKind.toProbeTarget(): ProbeTarget = when (this) {
+        ProviderKind.CHAT -> ProbeTarget.MODELS
+        ProviderKind.ASR -> ProbeTarget.ASR
+        ProviderKind.TTS -> ProbeTarget.TTS
+    }
+
+    private fun ProbeResult.indicatesMissingModelsEndpoint(): Boolean = when (this) {
+        is ProbeResult.NotFound,
+        is ProbeResult.SchemaMismatch,
+        -> true
+        is ProbeResult.RequestRejected -> statusCode == 405
+        is ProbeResult.ServerError -> statusCode == 501
+        else -> false
+    }
 
     private fun oneSecondSilentWav(): ByteArray {
         val pcmSize = SAMPLE_RATE * PCM_BYTES_PER_SAMPLE
@@ -234,6 +302,8 @@ class ProviderProbe(
     }
 
     private companion object {
+        enum class ProbeTarget { MODELS, CHAT_COMPLETION, ASR, TTS }
+
         const val SAMPLE_RATE = 16_000
         const val PCM_BYTES_PER_SAMPLE = 2
         const val PCM_BITS = 16

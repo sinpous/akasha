@@ -75,6 +75,9 @@ Verified:
 - Every non-custom built-in provider template now passes the same save-time URL validation used by the editor. In particular, the documented Zhipu OpenAI-compatible root `https://open.bigmodel.cn/api/paas/v4` saves without a provider-specific exception and produces `/api/paas/v4/models` and `/api/paas/v4/chat/completions` requests.
 - OpenAI-compatible roots may end in a generic positive version segment such as `/v1`, `/v4`, or `/v10`, with or without a trailing slash. Endpoint construction preserves that version, avoids duplicating it when a direct path includes the same segment, and rejects roots with embedded URL credentials or no version segment.
 - The final S44 Release installed directly over existing app data and completed a 934 ms cold start. Five seconds later PID `15022` was alive, `MainActivity` remained resumed, the microphone foreground service was active with type `0x80`, the crash buffer was empty, and the package was not debuggable.
+- Chat connection testing now supports gateways without a model-list route. After `/models` is explicitly unavailable or returns a nonstandard schema, a profile with a configured Chat model sends one fixed one-token `/chat/completions` probe within the original total timeout; both requests use the same in-memory credential and extra headers.
+- The fallback is provider-neutral and does not mask authentication, rate-limit, timeout, or ordinary server failures. A missing Chat model preserves the original model-list failure, while both response paths retain bounded body reads and cancellation-safe OkHttp ownership.
+- The final S45 Release installed directly over existing app data and completed a 945 ms cold start. Five seconds later PID `15563` was alive, `MainActivity` remained resumed, the microphone foreground service was active with type `0x80`, the crash buffer was empty, and the package was not debuggable.
 
 Build evidence:
 
@@ -166,5 +169,12 @@ Build evidence:
 - S44 Gradle-signed Release APK: v2 signed, SHA-256 `f021d354f4ca7958cd53064e24513106a41a64ca7c7884c13ed0b548e96d057c`.
 - S44 Gradle-signed Release AAB: SHA-256 `77bed5ce4b98e6e938764482e6fbdd2837bef00270172a9738818b52ad0cd30b`.
 - S44 Release APK/AAB and source-tree credential scans passed; no supplied test key or VLESS URI is present.
+- S45 provider-probe Debug/Release tests passed, including missing and nonstandard `/models` responses, fallback request method/path/model, one-time credential reuse, authentication-failure preservation, missing-model behavior, bounded responses, and cancellation.
+- `:feature:settings:connectedDebugAndroidTest` passed 11/11 tests on API 35 in 44s, including an end-to-end chat-only gateway whose `/models` route returned 404 before `/chat/completions` succeeded.
+- Final S45 `./gradlew build :app:bundleRelease checkModuleBoundaries --max-workers=2 --no-build-cache`: 2,225 tasks succeeded in 5m13s (2,047 executed and 178 up-to-date), including the minified benchmark variant, Debug/Release tests, Lint, R8, four-ABI native builds, module boundaries, signed APKs, and the signed Release AAB.
+- S45 Debug APK: v2 signed, SHA-256 `453c649465962860dbb225c70c4398ee4347747200e5b284bcaa33ec64043a41`.
+- S45 Gradle-signed Release APK: v2 signed, SHA-256 `3f2e560fb7d2f8e9ebb7a33f7c34014753b3394790b191dd8406faf8ada09836`.
+- S45 Gradle-signed Release AAB: SHA-256 `1b880a3af6662e761a6aab2c5a9623cdbcd7f16d83369fda496a6129ea4a641c`.
+- S45 Release APK/AAB and source-tree credential scans passed; no supplied test key or VLESS URI is present.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.
