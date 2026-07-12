@@ -72,6 +72,9 @@ Verified:
 - Public realtime endpoints require `wss://`; `ws://` is restricted to local, private, or explicitly allowed Debug hosts. Runtime revalidates persisted base and realtime URLs before provider, TTS, or RTT-probe construction, so a public cleartext profile saved by Debug cannot be reused by Release.
 - Realtime ASR begins forwarding frames once VAD confirms the minimum speech duration, before the segment closes. Short noise is discarded, full WebSocket packets are exactly 200 ms with only the final remainder shorter, and handshake, stream, or missing-final failures retain the multipart fallback.
 - The final S43 Release installed directly over existing app data and completed a 1.022-second cold start. Five seconds later PID `14416` was alive, `MainActivity` remained resumed, the microphone foreground service was active with type `0x80`, the crash buffer was empty, and the package was not debuggable.
+- Every non-custom built-in provider template now passes the same save-time URL validation used by the editor. In particular, the documented Zhipu OpenAI-compatible root `https://open.bigmodel.cn/api/paas/v4` saves without a provider-specific exception and produces `/api/paas/v4/models` and `/api/paas/v4/chat/completions` requests.
+- OpenAI-compatible roots may end in a generic positive version segment such as `/v1`, `/v4`, or `/v10`, with or without a trailing slash. Endpoint construction preserves that version, avoids duplicating it when a direct path includes the same segment, and rejects roots with embedded URL credentials or no version segment.
+- The final S44 Release installed directly over existing app data and completed a 934 ms cold start. Five seconds later PID `15022` was alive, `MainActivity` remained resumed, the microphone foreground service was active with type `0x80`, the crash buffer was empty, and the package was not debuggable.
 
 Build evidence:
 
@@ -156,5 +159,12 @@ Build evidence:
 - S43 Gradle-signed Release APK: v2 signed, SHA-256 `4fdca7bc9352410e3b90266c7007615b70b14e8c8ef97d63fc79b4a4ee40ba4e`.
 - S43 Gradle-signed Release AAB: SHA-256 `acd7f3dbfaa38a39360b88283964ea994b6368e0c9fe577e7c99ec2aed4e7a2a`.
 - S43 Release APK/AAB and source-tree credential scans passed; no supplied test key or VLESS URI is present.
+- S44 endpoint-policy, DataStore, OpenAI endpoint-construction, and provider-editor tests passed in Debug and Release variants: 245 tasks succeeded in 44s. Coverage includes generic versioned roots, trailing slashes, embedded credentials, Zhipu paths, and validation of every non-custom built-in template.
+- `:feature:settings:connectedDebugAndroidTest` passed 10/10 tests on API 35 in 40s, including selecting, configuring, and saving the built-in Zhipu template.
+- Final S44 `./gradlew build :app:bundleRelease checkModuleBoundaries --max-workers=2 --no-build-cache`: 2,225 tasks executed and succeeded in 7m30s, including the minified benchmark variant, Debug/Release tests, Lint, R8, four-ABI native builds, module boundaries, signed APKs, and the signed Release AAB.
+- S44 Debug APK: v2 signed, SHA-256 `0d5e9e74068fbba156b4e59e3a293b9b13b985daf08925cc6d365e2ad439d9e8`.
+- S44 Gradle-signed Release APK: v2 signed, SHA-256 `f021d354f4ca7958cd53064e24513106a41a64ca7c7884c13ed0b548e96d057c`.
+- S44 Gradle-signed Release AAB: SHA-256 `77bed5ce4b98e6e938764482e6fbdd2837bef00270172a9738818b52ad0cd30b`.
+- S44 Release APK/AAB and source-tree credential scans passed; no supplied test key or VLESS URI is present.
 
 This evidence does not replace the physical-device requirements in `akasha_development_plan.md`: microphone quality and latency, 30-minute lock-screen survival and power, Bluetooth headset matrix, LE Audio, call interruption, and AudioPlaybackCapture still require real hardware.

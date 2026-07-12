@@ -38,13 +38,13 @@ data class OpenAiConfig(
         require(certificatePins.all { it.startsWith("sha256/") }) { "Certificate pins must use sha256/" }
     }
 
-    /** Resolves an API-relative path without duplicating `/v1`. */
+    /** Resolves an API-relative path without duplicating the configured version segment. */
     fun endpoint(relativePath: String): HttpUrl {
         val root = baseUrl.toHttpUrl()
-        val normalizedBase = root.encodedPath.trimEnd('/')
         val normalizedRelative = relativePath.trimStart('/')
-        val path = if (normalizedBase.endsWith("/v1") && normalizedRelative.startsWith("v1/")) {
-            normalizedRelative.removePrefix("v1/")
+        val version = NetworkEndpointPolicy.apiVersionSegment(root)
+        val path = if (version != null && normalizedRelative.startsWith("$version/")) {
+            normalizedRelative.removePrefix("$version/")
         } else {
             normalizedRelative
         }

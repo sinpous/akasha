@@ -1,9 +1,14 @@
 package dev.akasha.core.common
 
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Shared transport policy for local/private cleartext endpoints and realtime WebSockets. */
 object NetworkEndpointPolicy {
+    /** Returns the terminal API version segment for roots such as `/v1` or `/api/paas/v4/`. */
+    fun apiVersionSegment(url: HttpUrl): String? =
+        VERSIONED_API_ROOT.matchEntire(url.encodedPath)?.groupValues?.get(1)
+
     /** Returns whether [host] may use a cleartext transport without weakening public endpoints. */
     fun isCleartextHostAllowed(host: String, explicitlyAllowedHosts: Set<String> = emptySet()): Boolean {
         if (explicitlyAllowedHosts.any { it.equals(host, ignoreCase = true) }) return true
@@ -38,4 +43,6 @@ object NetworkEndpointPolicy {
         if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.fragment != null) return false
         return secure || isCleartextHostAllowed(url.host, explicitlyAllowedCleartextHosts)
     }
+
+    private val VERSIONED_API_ROOT = Regex("^.*/(v[1-9][0-9]*)/?$")
 }

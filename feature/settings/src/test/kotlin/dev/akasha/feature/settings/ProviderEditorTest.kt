@@ -1,5 +1,7 @@
 package dev.akasha.feature.settings
 
+import dev.akasha.core.datastore.BaseUrlValidation
+import dev.akasha.core.datastore.BaseUrlValidator
 import dev.akasha.core.model.ProviderKind
 import dev.akasha.core.model.ProviderProfile
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -64,12 +66,19 @@ class ProviderEditorTest {
         assertTrue(providerTemplates.first { it.id == "ollama" }.baseUrl.startsWith("http://127.0.0.1"))
         assertTrue(providerTemplates.first { it.id == "custom" }.baseUrl.isEmpty())
         assertFalse(providerTemplates.any { it.baseUrl.contains("key", ignoreCase = true) })
+        providerTemplates.filterNot { it.id == "custom" }.forEach { template ->
+            assertTrue(
+                BaseUrlValidator.validate(template.baseUrl) is BaseUrlValidation.Valid,
+                "${template.id} has an invalid base URL: ${template.baseUrl}",
+            )
+        }
         val siliconFlow = providerTemplates.first { it.id == "siliconflow" }
         assertEquals(ProviderKind.entries.toSet(), siliconFlow.kinds)
         assertEquals("Qwen/Qwen2.5-7B-Instruct", siliconFlow.chatModel)
         assertEquals("FunAudioLLM/SenseVoiceSmall", siliconFlow.asrModel)
         assertEquals("FunAudioLLM/CosyVoice2-0.5B", siliconFlow.ttsModel)
         assertTrue(siliconFlow.ttsVoice.startsWith("FunAudioLLM/CosyVoice2-0.5B:"))
+        assertEquals("https://open.bigmodel.cn/api/paas/v4", providerTemplates.first { it.id == "zhipu" }.baseUrl)
     }
 
     @Test

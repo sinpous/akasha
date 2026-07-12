@@ -56,6 +56,17 @@ class ProviderProbeTest {
     }
 
     @Test
+    fun `chat probe preserves a version four api root`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"data":[{"id":"glm-test"}]}"""))
+        val profile = profile(ProviderKind.CHAT).copy(baseUrl = server.url("/api/paas/v4/").toString())
+
+        val result = probe.probe(profile) as ProbeResult.Ok
+
+        assertEquals(listOf("glm-test"), result.models)
+        assertEquals("/api/paas/v4/models", server.takeRequest().path)
+    }
+
+    @Test
     fun `asr probe uploads one second silent wav`() = runTest {
         server.enqueue(MockResponse().setBody("""{"text":""}"""))
 

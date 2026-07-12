@@ -82,6 +82,30 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun zhipuVersionFourTemplateCanBeSaved() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val repository = FakeSettingsRepository()
+        compose.setContent {
+            MaterialTheme {
+                SettingsScreen(repository, ProviderProbe(OkHttpClient(), EmptyKeyStore()))
+            }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.add_provider)).performClick()
+        compose.onNodeWithText(context.getString(R.string.template_custom)).performClick()
+        compose.onNodeWithText(context.getString(R.string.template_zhipu)).performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(5)
+        compose.onNodeWithText(context.getString(R.string.chat_model)).performTextInput("glm-test")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(8)
+        compose.onNodeWithText(context.getString(R.string.save)).performClick()
+
+        compose.waitUntil(timeoutMillis = 5_000) { repository.savedProfiles.size == 1 }
+        val saved = repository.savedProfiles.single()
+        assertEquals("https://open.bigmodel.cn/api/paas/v4", saved.baseUrl)
+        assertEquals("glm-test", saved.chatModel)
+    }
+
+    @Test
     fun offlinePublicProbeFinishesWithinOneAndHalfSeconds() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         compose.setContent {

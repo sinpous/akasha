@@ -63,7 +63,7 @@
     <string name="header_value">Value</string>
     <string name="provider_enabled">Enable this provider</string>
     <string name="test_connection">Test connection</string>
-    <string name="invalid_base_url">Enter a secure URL ending in /v1; HTTP is limited to local or private networks</string>
+    <string name="invalid_base_url">Enter a secure versioned API URL such as one ending in /v1; HTTP is limited to local or private networks</string>
     <string name="invalid_realtime_asr_url">Enter a wss:// URL; ws:// is limited to local or private networks</string>
     <string name="provider_name_required">Enter a display name</string>
     <string name="capability_required">Select at least one capability</string>

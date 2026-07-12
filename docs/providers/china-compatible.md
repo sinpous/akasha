@@ -34,6 +34,15 @@ Authoritative route documentation:
 Model availability and billing can change. Treat the model list returned for
 your account as authoritative rather than relying indefinitely on example IDs.
 
+## Versioned API roots
+
+Most OpenAI-compatible services use a root ending in `/v1`, but the version is
+part of the provider URL rather than an Akasha constant. For example, Zhipu's
+[official OpenAI SDK guide](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction)
+uses `https://open.bigmodel.cn/api/paas/v4/`. Akasha accepts a terminal `/vN`
+version segment, with or without the trailing slash, and appends provider-neutral
+paths such as `chat/completions` without rewriting the version.
+
 ## Optional realtime ASR
 
 If an OpenAI-compatible provider publishes a realtime transcription WebSocket,

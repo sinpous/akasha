@@ -15,6 +15,14 @@ class OpenAiConfigTest {
     }
 
     @Test
+    fun `preserves a version four provider root without duplicating its version`() {
+        val config = OpenAiConfig("v4", "https://example.com/api/paas/v4/", "key")
+
+        assertEquals("/api/paas/v4/chat/completions", config.endpoint("chat/completions").encodedPath)
+        assertEquals("/api/paas/v4/chat/completions", config.endpoint("/v4/chat/completions").encodedPath)
+    }
+
+    @Test
     fun `realtime url accepts secure public and matching local cleartext websocket`() {
         OpenAiConfig(
             "secure",

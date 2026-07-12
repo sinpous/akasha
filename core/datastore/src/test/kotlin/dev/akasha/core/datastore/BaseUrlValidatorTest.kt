@@ -20,6 +20,10 @@ class BaseUrlValidatorTest {
     fun `documented HTTPS providers are valid`() {
         assertInstanceOf(BaseUrlValidation.Valid::class.java, BaseUrlValidator.validate("https://api.openai.com/v1"))
         assertInstanceOf(BaseUrlValidation.Valid::class.java, BaseUrlValidator.validate("https://api.deepseek.com/v1"))
+        assertInstanceOf(
+            BaseUrlValidation.Valid::class.java,
+            BaseUrlValidator.validate("https://open.bigmodel.cn/api/paas/v4/"),
+        )
     }
 
     @Test
@@ -46,15 +50,18 @@ class BaseUrlValidatorTest {
     }
 
     @Test
-    fun `v1 suffix is exact and never added implicitly`() {
-        assertInvalid("https://example.com", BaseUrlError.MISSING_V1_SUFFIX)
-        assertInvalid("https://example.com/v1/", BaseUrlError.MISSING_V1_SUFFIX)
-        assertInvalid("https://example.com/v10", BaseUrlError.MISSING_V1_SUFFIX)
+    fun `versioned api suffix is required and never added implicitly`() {
+        assertInvalid("https://example.com", BaseUrlError.MISSING_VERSION_SUFFIX)
+        assertInvalid("https://example.com/api", BaseUrlError.MISSING_VERSION_SUFFIX)
+        assertInvalid("https://example.com/v0", BaseUrlError.MISSING_VERSION_SUFFIX)
+        assertInstanceOf(BaseUrlValidation.Valid::class.java, BaseUrlValidator.validate("https://example.com/v1/"))
+        assertInstanceOf(BaseUrlValidation.Valid::class.java, BaseUrlValidator.validate("https://example.com/v10"))
     }
 
     @Test
     fun `malformed URLs and URL parameters are rejected`() {
         assertInvalid("not a url", BaseUrlError.MALFORMED)
+        assertInvalid("https://user:secret@example.com/v1", BaseUrlError.MALFORMED)
         assertInvalid("https://example.com/v1?token=x", BaseUrlError.QUERY_OR_FRAGMENT)
         assertInvalid("https://example.com/v1#fragment", BaseUrlError.QUERY_OR_FRAGMENT)
     }

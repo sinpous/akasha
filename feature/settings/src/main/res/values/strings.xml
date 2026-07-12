@@ -63,7 +63,7 @@
     <string name="header_value">值</string>
     <string name="provider_enabled">启用此服务</string>
     <string name="test_connection">测试连接</string>
-    <string name="invalid_base_url">请输入以 /v1 结尾的安全地址；HTTP 仅支持本机或私网</string>
+    <string name="invalid_base_url">请输入带版本路径的安全 API 地址（如以 /v1 结尾）；HTTP 仅支持本机或私网</string>
     <string name="invalid_realtime_asr_url">请输入 wss:// 地址；ws:// 仅支持本机或私网</string>
     <string name="provider_name_required">请输入显示名称</string>
     <string name="capability_required">至少选择一种服务能力</string>
