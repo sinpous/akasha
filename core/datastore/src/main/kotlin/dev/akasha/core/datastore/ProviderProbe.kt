@@ -153,6 +153,9 @@ class ProviderProbe(
                     .url(baseUrl.appendPath("audio", "speech"))
                     .post(json.toRequestBody(JSON_MEDIA_TYPE))
             }
+            // TODO(step="M1-probe"): replace with a real WS session warm-up probe against
+            // realtimeWsUrl; the HTTP models check only validates host + key format.
+            ProviderKind.S2S -> Request.Builder().url(baseUrl.appendPath("models")).get()
         }
         return builder.addProbeHeaders(profile, apiKey).build()
     }
@@ -244,7 +247,7 @@ class ProviderProbe(
         host == "localhost" || host == "127.0.0.1" || host == "::1"
 
     private fun ProviderKind.toProbeTarget(): ProbeTarget = when (this) {
-        ProviderKind.CHAT -> ProbeTarget.MODELS
+        ProviderKind.CHAT, ProviderKind.S2S -> ProbeTarget.MODELS
         ProviderKind.ASR -> ProbeTarget.ASR
         ProviderKind.TTS -> ProbeTarget.TTS
     }

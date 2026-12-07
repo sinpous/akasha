@@ -8,6 +8,7 @@ enum ProviderKindProto {
   PROVIDER_KIND_CHAT = 1;
   PROVIDER_KIND_ASR = 2;
   PROVIDER_KIND_TTS = 3;
+  PROVIDER_KIND_S2S = 4;
 }
 
 message ProviderProfileProto {
@@ -25,6 +26,7 @@ message ProviderProfileProto {
   bool enabled = 12;
   repeated ProviderKindProto kinds = 13;
   optional string realtime_ws_url = 14;
+  optional string s2s_model = 15;
 }
 
 message RoutingPolicyProto {

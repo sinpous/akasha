@@ -1365,6 +1365,7 @@ private fun kindColor(kind: ProviderKind): Color = when (kind) {
     ProviderKind.CHAT -> Color(0xFF1769AA)
     ProviderKind.ASR -> Color(0xFF8A4F00)
     ProviderKind.TTS -> Color(0xFF6A3D9A)
+    ProviderKind.S2S -> Color(0xFF0E7A5F)
 }
 
 @Composable
@@ -1373,6 +1374,7 @@ private fun kindLabel(kind: ProviderKind): String = stringResource(
         ProviderKind.CHAT -> R.string.kind_chat
         ProviderKind.ASR -> R.string.kind_asr
         ProviderKind.TTS -> R.string.kind_tts
+        ProviderKind.S2S -> R.string.kind_s2s
     },
 )
 

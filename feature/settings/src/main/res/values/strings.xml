@@ -115,6 +115,7 @@
     <string name="kind_chat">对话</string>
     <string name="kind_asr">识别</string>
     <string name="kind_tts">语音</string>
+    <string name="kind_s2s">同传</string>
     <string name="template_openai">OpenAI</string>
     <string name="template_deepseek">DeepSeek</string>
     <string name="template_moonshot">Moonshot</string>

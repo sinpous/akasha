@@ -23,6 +23,7 @@ internal fun ProviderProfile.toProto(): ProviderProfileProto = ProviderProfilePr
         this@toProto.ttsModel?.let(::setTtsModel)
         this@toProto.ttsVoice?.let(::setTtsVoice)
         this@toProto.realtimeWsUrl?.let(::setRealtimeWsUrl)
+        this@toProto.s2sModel?.let(::setS2sModel)
     }
     .build()
 
@@ -41,6 +42,7 @@ internal fun ProviderProfileProto.toDomain(): ProviderProfile = ProviderProfile(
     enabled = enabled,
     kinds = kindsList.takeIf { it.isNotEmpty() }?.mapTo(linkedSetOf()) { it.toDomain() } ?: setOf(kind.toDomain()),
     realtimeWsUrl = if (hasRealtimeWsUrl()) realtimeWsUrl else null,
+    s2sModel = if (hasS2sModel()) s2sModel else null,
 )
 
 internal fun RoutingPolicy.toProto(): RoutingPolicyProto = RoutingPolicyProto.newBuilder()
@@ -67,12 +69,14 @@ private fun ProviderKind.toProto(): ProviderKindProto = when (this) {
     ProviderKind.CHAT -> ProviderKindProto.PROVIDER_KIND_CHAT
     ProviderKind.ASR -> ProviderKindProto.PROVIDER_KIND_ASR
     ProviderKind.TTS -> ProviderKindProto.PROVIDER_KIND_TTS
+    ProviderKind.S2S -> ProviderKindProto.PROVIDER_KIND_S2S
 }
 
 private fun ProviderKindProto.toDomain(): ProviderKind = when (this) {
     ProviderKindProto.PROVIDER_KIND_CHAT -> ProviderKind.CHAT
     ProviderKindProto.PROVIDER_KIND_ASR -> ProviderKind.ASR
     ProviderKindProto.PROVIDER_KIND_TTS -> ProviderKind.TTS
+    ProviderKindProto.PROVIDER_KIND_S2S -> ProviderKind.S2S
     ProviderKindProto.PROVIDER_KIND_UNSPECIFIED,
     ProviderKindProto.UNRECOGNIZED,
     -> error("Unsupported provider kind: $this")

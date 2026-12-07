@@ -115,6 +115,7 @@
     <string name="kind_chat">Chat</string>
     <string name="kind_asr">ASR</string>
     <string name="kind_tts">TTS</string>
+    <string name="kind_s2s">S2S</string>
     <string name="template_openai">OpenAI</string>
     <string name="template_deepseek">DeepSeek</string>
     <string name="template_moonshot">Moonshot</string>
