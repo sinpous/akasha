@@ -42,6 +42,11 @@ class ProviderProbe(
     private val allowedCleartextHosts: Set<String> = emptySet(),
     private val retryDelaysMs: List<Long> = DEFAULT_RETRY_DELAYS_MS,
     private val networkAvailable: () -> Boolean = { true },
+    /**
+     * Real WebSocket warm-up for S2S profiles, supplied by the composition root
+     * (core must stay vendor-free). Null keeps the legacy HTTP models probe.
+     */
+    private val s2sWarmUp: (suspend (realtimeUrl: String, apiKey: String, model: String) -> ProbeResult)? = null,
 ) {
     private val client = client.newBuilder()
         .followRedirects(false)
@@ -59,6 +64,25 @@ class ProviderProbe(
     /** Probes an unsaved profile using an in-memory key that is never persisted. */
     suspend fun probe(profile: ProviderProfile, apiKeyOverride: String?): ProbeResult {
         val startNanos = System.nanoTime()
+        val warmUp = s2sWarmUp
+        if (profile.kind == ProviderKind.S2S && warmUp != null) {
+            val url = profile.realtimeWsUrl?.trim().orEmpty()
+            val model = profile.s2sModel?.trim().orEmpty()
+            if (url.isEmpty() || model.isEmpty()) {
+                return ProbeResult.SchemaMismatch(elapsedMs(startNanos))
+            }
+            if (ProviderHeaderPolicy.validate(profile.extraHeaders) != null) {
+                return ProbeResult.SchemaMismatch(elapsedMs(startNanos))
+            }
+            val apiKey = apiKeyOverride ?: apiKeyStore.get(profile.apiKeyRef).orEmpty()
+            return try {
+                warmUp(url, apiKey, model)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (exception: Exception) {
+                ProbeResult.Unexpected(exception.javaClass.simpleName, elapsedMs(startNanos))
+            }
+        }
         return try {
             withContext(Dispatchers.IO) {
                 val validation = BaseUrlValidator.validate(profile.baseUrl, allowedCleartextHosts)

@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
             apiKeyStore,
             debugCleartextHosts,
             networkAvailable = { connectivityManager.activeNetwork != null },
+            s2sWarmUp = { url, key, model -> bidirectionalRuntime.warmUpS2s(url, key, model) },
         )
     }
     private val sessionStore by lazy { RoomSessionSnapshotStore.create(applicationContext) }

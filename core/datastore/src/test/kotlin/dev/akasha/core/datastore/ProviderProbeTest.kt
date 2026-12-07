@@ -319,6 +319,54 @@ class ProviderProbeTest {
         assertTrue(job.isCancelled)
     }
 
+    @Test
+    fun `s2s probe delegates to the injected warm up with realtime url key and model`() = runTest {
+        var captured: Triple<String, String, String>? = null
+        val hookProbe = ProviderProbe(
+            OkHttpClient(),
+            keys,
+            retryDelaysMs = emptyList(),
+            s2sWarmUp = { url, key, model ->
+                captured = Triple(url, key, model)
+                ProbeResult.Ok(emptyList(), 42)
+            },
+        )
+        val s2sProfile = ProviderProfile(
+            uuid = "s2s",
+            displayName = "s2s",
+            baseUrl = "https://example.com/v1",
+            apiKeyRef = "ref",
+            kind = ProviderKind.S2S,
+            s2sModel = "lt-model",
+            realtimeWsUrl = "wss://example.com/v1/realtime",
+        )
+
+        assertEquals(ProbeResult.Ok(emptyList(), 42), hookProbe.probe(s2sProfile))
+        assertEquals(Triple("wss://example.com/v1/realtime", "test-key", "lt-model"), captured)
+    }
+
+    @Test
+    fun `s2s probe without realtime url or model reports schema mismatch`() = runTest {
+        val hookProbe = ProviderProbe(
+            OkHttpClient(),
+            keys,
+            retryDelaysMs = emptyList(),
+            s2sWarmUp = { _, _, _ -> error("warm up must not run for invalid profiles") },
+        )
+        val s2sProfile = ProviderProfile(
+            uuid = "s2s",
+            displayName = "s2s",
+            baseUrl = "https://example.com/v1",
+            apiKeyRef = "ref",
+            kind = ProviderKind.S2S,
+            s2sModel = "lt-model",
+            realtimeWsUrl = "wss://example.com/v1/realtime",
+        )
+
+        assertTrue(hookProbe.probe(s2sProfile.copy(realtimeWsUrl = null)) is ProbeResult.SchemaMismatch)
+        assertTrue(hookProbe.probe(s2sProfile.copy(s2sModel = null)) is ProbeResult.SchemaMismatch)
+    }
+
     private fun profile(kind: ProviderKind, timeoutMs: Long = TimeUnit.SECONDS.toMillis(2)) = ProviderProfile(
         uuid = "id",
         displayName = "Probe",

@@ -107,4 +107,25 @@ class AppBidirectionalRuntimeTest {
             while (joiner.state.value.session?.turnOwner != TurnOwner.None) delay(20)
         }
     }
+
+    @Test
+    fun `s2s warm up probe maps success and provider failure`() = runBlocking {
+        val ok = host.warmUpS2s("wss://example.com/api-ws/v1/realtime", "key", "model")
+        assert(ok is dev.akasha.core.datastore.ProbeResult.Ok)
+
+        val closedProvider = FakeS2sProvider().also { it.close() }
+        val failing = AppBidirectionalRuntime(
+            settings = FakeSettings(),
+            deviceId = "C",
+            s2sFactory = { closedProvider },
+            sinkFactory = { RemoteAudioSink { } },
+            localAddress = { "127.0.0.1" },
+        )
+        try {
+            val failure = failing.warmUpS2s("wss://example.com/api-ws/v1/realtime", "key", "model")
+            assert(failure !is dev.akasha.core.datastore.ProbeResult.Ok)
+        } finally {
+            failing.close()
+        }
+    }
 }

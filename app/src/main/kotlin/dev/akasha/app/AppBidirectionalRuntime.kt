@@ -6,8 +6,10 @@ import android.media.AudioFormat as AndroidAudioFormat
 import android.media.AudioTrack
 import dev.akasha.core.model.AudioChunk
 import dev.akasha.core.model.PcmChunk
+import dev.akasha.core.model.ProviderError
 import dev.akasha.core.model.ProviderKind
 import dev.akasha.core.datastore.SettingsRepository
+import dev.akasha.core.datastore.ProbeResult
 import dev.akasha.engine.bidirectional.BidirectionalController
 import dev.akasha.engine.bidirectional.BidirectionalUiState
 import dev.akasha.engine.bidirectional.LanPeerTransport
@@ -163,6 +165,41 @@ internal class AppBidirectionalRuntime(
         (sink as? VoiceRelayPlayer)?.release()
         sink = null
         mutableState.value = BidirectionalRuntimeState()
+    }
+
+    /**
+     * Settings "test connection" for S2S profiles: a real WS session warm-up
+     * (handshake + session.update + finish) mapped onto [ProbeResult].
+     */
+    suspend fun warmUpS2s(realtimeUrl: String, apiKey: String, model: String): ProbeResult {
+        val startNanos = System.nanoTime()
+        fun elapsed() = (System.nanoTime() - startNanos) / 1_000_000
+        val provider = runCatching {
+            s2sFactory(
+                QwenS2sConfig(
+                    id = "s2s-probe",
+                    wsUrl = realtimeUrl,
+                    apiKey = apiKey,
+                    model = model,
+                    allowedCleartextHosts = allowedCleartextHosts,
+                ),
+            )
+        }.getOrElse { return ProbeResult.SchemaMismatch(elapsed()) }
+        return try {
+            provider.warmUp().fold(
+                onSuccess = { ProbeResult.Ok(emptyList(), elapsed()) },
+                onFailure = { failure ->
+                    when ((failure as? ProviderError)?.code) {
+                        ProviderError.Code.UNAUTHORIZED -> ProbeResult.Unauthorized(elapsed())
+                        ProviderError.Code.TIMEOUT -> ProbeResult.Timeout(elapsed())
+                        ProviderError.Code.RATE_LIMITED -> ProbeResult.RateLimited(elapsed())
+                        else -> ProbeResult.Unexpected(failure.javaClass.simpleName, elapsed())
+                    }
+                },
+            )
+        } finally {
+            provider.close()
+        }
     }
 
     override fun close() = stop()
