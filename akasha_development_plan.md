@@ -850,7 +850,7 @@ engine/glossary     词库（收会译设计）：正确写法 / 常被听成 / 
 | 里程碑 | 内容 | 验收标准 | 状态 |
 |---|---|---|---|
 | **M0** | S2S 延迟 POC（`poc/m0-s2s-latency/`，Python，Windows 麦克风→云端→耳机回放）。引擎双路：豆包 AST v2 `s2s_latency.py`（TransEcho 路线）与千问 LiveTranslate `qwen_latency.py` | 语音结束→译音收齐 P50 < 2.0s 且 P95 < 3.0s；译文定稿 P50 < 2.0s。（原判据"字幕首包<1.2s"作废：3.8 走服务端 speaker_detection，首包被 2.5s 断句窗主导，非模型延迟，改由"语音开始→译音首包"衡量） | **已达标（2026-12-07，千问路线）**。真人 9 句：收齐 P50=676/P95=2828ms，定稿 P50=1389ms。PC 蓝牙输出档不再单独测（耳机离线），蓝牙净增延迟并入 M1 Android 真机实测。豆包路线未验证，暂不阻塞 |
-| **M1** | Android 双向同传（pairing + bidirectional + provider/s2s） | 两台设备局域网互译连续 10 分钟无断流；断连 2s 内收敛 | 骨架已提交（7e637bf）：S2sProvider 接口+千问实现+Fake、半双工轮换控制器、PairingToken/QR/PairingScreen、RouteDecider s2s_bypass。待办：真实 LAN PeerTransport（WebSocket+PSK）、MainActivity 接线与悬浮窗集成、相机扫码（M1-scan）、CI 编译验证（本机无 JDK） |
+| **M1** | Android 双向同传（pairing + bidirectional + provider/s2s） | 两台设备局域网互译连续 10 分钟无断流；断连 2s 内收敛 | 骨架完成并全量验证（2026-12-07，`68acca4` 本地+CI 双绿；CI 成功构建自动发布可安装 APK）。待办：真实 LAN PeerTransport（WebSocket+PSK）、MainActivity 接线与悬浮窗集成、相机扫码（M1-scan）、真机双向实测（含蓝牙净增延迟与 turn_detection 调优） |
 | **M2** | Windows 端（Tauri2，WASAPI Loopback + 回传手机） | 腾讯会议/Zoom 实测听清率主观 ≥4/5；CPU < 8% | 未开始 |
 | **M3** | 沉淀层（词库、免费翻译链、SRT/VTT、逐字稿导出） | 词库注入后专名错字率下降 ≥50%（对照基准集） | 未开始 |
 | **M4** | 说话人分离 + 纪要模板（复用 S22 与既有 Room 存储） | 4 人会议分离准确率 ≥85%（会后重校对后） | 未开始 |
