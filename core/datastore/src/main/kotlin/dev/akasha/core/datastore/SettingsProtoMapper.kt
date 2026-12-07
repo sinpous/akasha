@@ -23,7 +23,7 @@ internal fun ProviderProfile.toProto(): ProviderProfileProto = ProviderProfilePr
         this@toProto.ttsModel?.let(::setTtsModel)
         this@toProto.ttsVoice?.let(::setTtsVoice)
         this@toProto.realtimeWsUrl?.let(::setRealtimeWsUrl)
-        this@toProto.s2sModel?.let(::setS2sModel)
+        this@toProto.s2sModel?.let(::setS2SModel)
     }
     .build()
 
@@ -42,7 +42,7 @@ internal fun ProviderProfileProto.toDomain(): ProviderProfile = ProviderProfile(
     enabled = enabled,
     kinds = kindsList.takeIf { it.isNotEmpty() }?.mapTo(linkedSetOf()) { it.toDomain() } ?: setOf(kind.toDomain()),
     realtimeWsUrl = if (hasRealtimeWsUrl()) realtimeWsUrl else null,
-    s2sModel = if (hasS2sModel()) s2sModel else null,
+    s2sModel = if (hasS2SModel()) s2SModel else null,
 )
 
 internal fun RoutingPolicy.toProto(): RoutingPolicyProto = RoutingPolicyProto.newBuilder()
