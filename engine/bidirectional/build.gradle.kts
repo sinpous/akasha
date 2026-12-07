@@ -8,6 +8,7 @@ dependencies {
     implementation(project(":provider:api"))
     implementation(libs.coroutines.core)
     implementation(libs.serialization.json)
+    implementation(libs.java.websocket)
 
     testImplementation(libs.coroutines.test)
     testImplementation(libs.junit.jupiter)

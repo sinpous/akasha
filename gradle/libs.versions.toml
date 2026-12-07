@@ -51,6 +51,7 @@ protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.
 security-crypto = { module = "androidx.security:security-crypto", version.ref = "security-crypto" }
 mockwebserver = { module = "com.squareup.okhttp3:mockwebserver", version.ref = "okhttp" }
 zxing-core = { module = "com.google.zxing:core", version = "3.5.3" }
+java-websocket = { module = "org.java-websocket:Java-WebSocket", version = "1.5.7" }
 androidx-test-core = { module = "androidx.test:core", version.ref = "androidx-test-core" }
 androidx-test-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-test-junit" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
