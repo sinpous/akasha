@@ -7,6 +7,7 @@ enum class ProviderKind {
     CHAT,
     ASR,
     TTS,
+    S2S,
 }
 
 /** Stable routing identifiers for TTS implementations that do not require a provider profile. */
@@ -28,6 +29,7 @@ data class ProviderProfile(
     val chatModel: String? = null,
     val asrModel: String? = null,
     val ttsModel: String? = null,
+    val s2sModel: String? = null,
     val ttsVoice: String? = null,
     val extraHeaders: Map<String, String> = emptyMap(),
     val timeoutMs: Long = 30_000,

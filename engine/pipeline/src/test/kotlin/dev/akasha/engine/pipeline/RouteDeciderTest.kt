@@ -81,6 +81,34 @@ class RouteDeciderTest {
         }
     }
 
+    @Test
+    fun `s2s bypass is selected only when ready and pair supported on a normal cloud route`() {
+        assertEquals(
+            S2sRoute.Bypass,
+            decide(NetworkQuality.Good, offline = false, local = false, s2sReady = true, s2sPair = true).s2s,
+        )
+        assertEquals(
+            S2sRoute.Off,
+            decide(NetworkQuality.Good, offline = false, local = false, s2sReady = true, s2sPair = false).s2s,
+        )
+        assertEquals(
+            S2sRoute.Off,
+            decide(NetworkQuality.Weak, offline = false, local = false, s2sReady = true, s2sPair = true).s2s,
+        )
+        assertEquals(
+            S2sRoute.Off,
+            decide(NetworkQuality.Good, offline = true, local = true, s2sReady = true, s2sPair = true).s2s,
+        )
+    }
+
     private fun decide(network: NetworkQuality, offline: Boolean, local: Boolean) =
         RouteDecider.decide(RouteInputs(network, offline, local, 80, false))
+
+    private fun decide(
+        network: NetworkQuality,
+        offline: Boolean,
+        local: Boolean,
+        s2sReady: Boolean,
+        s2sPair: Boolean,
+    ) = RouteDecider.decide(RouteInputs(network, offline, local, 80, false, s2sReady, s2sPair))
 }

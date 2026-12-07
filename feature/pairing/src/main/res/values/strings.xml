@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pairing_title">设备配对</string>
+    <string name="pairing_host_button">生成配对二维码</string>
+    <string name="pairing_qr_description">配对二维码</string>
+    <string name="pairing_host_hint">让对方设备扫描此二维码，或粘贴下方文本</string>
+    <string name="pairing_paste_label">粘贴配对码</string>
+    <string name="pairing_connect_button">连接</string>
+    <string name="pairing_cancel">取消</string>
+    <string name="pairing_connecting">正在连接…</string>
+    <string name="pairing_connected">已连接</string>
+    <string name="pairing_failed_generic">配对失败</string>
+</resources>

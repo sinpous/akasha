@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pairing_title">Pair devices</string>
+    <string name="pairing_host_button">Generate pairing QR</string>
+    <string name="pairing_qr_description">Pairing QR code</string>
+    <string name="pairing_host_hint">Let the other device scan this code, or paste the text below</string>
+    <string name="pairing_paste_label">Paste pairing code</string>
+    <string name="pairing_connect_button">Connect</string>
+    <string name="pairing_cancel">Cancel</string>
+    <string name="pairing_connecting">Connecting…</string>
+    <string name="pairing_connected">Connected</string>
+    <string name="pairing_failed_generic">Pairing failed</string>
+</resources>
