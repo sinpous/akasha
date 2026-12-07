@@ -32,4 +32,5 @@
     <string name="session_active">Live subtitles are running</string>
     <string name="overlay_channel_name">Floating subtitles</string>
     <string name="overlay_channel_description">Keeps floating subtitles available</string>
+    <string name="open_pairing">Pair interpreting</string>
 </resources>

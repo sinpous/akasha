@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
     implementation(project(":core:model"))
+    implementation(project(":engine:bidirectional"))
     implementation(libs.zxing.core)
     implementation(libs.serialization.json)
     implementation(platform(libs.compose.bom))

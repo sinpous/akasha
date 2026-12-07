@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.HeadsetMic
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Mic
@@ -90,6 +91,7 @@ fun SessionScreen(
     onClarify: (String, String) -> Unit,
     onSettings: () -> Unit,
     onDiagnostics: () -> Unit,
+    onPairing: () -> Unit = {},
     overlayEnabled: Boolean = false,
     onOverlayEnabledChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -104,6 +106,9 @@ fun SessionScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.session_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = {
+                    IconButton(onClick = onPairing) {
+                        Icon(Icons.Default.Headphones, stringResource(R.string.open_pairing))
+                    }
                     IconButton(onClick = onDiagnostics) {
                         Icon(Icons.Default.Troubleshoot, stringResource(R.string.open_diagnostics))
                     }

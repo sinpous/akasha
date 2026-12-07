@@ -93,6 +93,9 @@ class LanPeerTransport private constructor(
      * completed the PSK handshake.
      */
     override suspend fun open() {
+        // Idempotent: the runtime opens first to publish the QR, and
+        // BidirectionalController.run() calls open() again on the same pipe.
+        if (state.value == PeerLinkState.Connected) return
         state.value = PeerLinkState.Connecting
         scope.launch { pumpOutbound() }
         if (server != null) {

@@ -184,6 +184,7 @@ dependencies {
     implementation(libs.profileinstaller)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.coroutines.test)
+    testImplementation(project(":provider:fake"))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockwebserver)
     testImplementation(libs.okhttp.tls)

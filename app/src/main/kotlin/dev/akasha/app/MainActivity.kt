@@ -173,6 +173,15 @@ class MainActivity : ComponentActivity() {
         )
     }
     private val handledTranslations = mutableSetOf<String>()
+    private val bidirectionalRuntimeLazy = lazy {
+        AppBidirectionalRuntime(
+            settingsRepository,
+            deviceId = android.provider.Settings.Secure
+                .getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID).orEmpty(),
+            allowedCleartextHosts = debugCleartextHosts,
+        )
+    }
+    private val bidirectionalRuntime by bidirectionalRuntimeLazy
     private val leAudioDetector by lazy { LeAudioCapabilityDetector(applicationContext) }
     private val bluetoothRouteManager by lazy {
         BluetoothRouteManager(
@@ -249,6 +258,8 @@ class MainActivity : ComponentActivity() {
                 Surface {
                     var settingsVisible by remember { mutableStateOf(false) }
                     var diagnosticsVisible by remember { mutableStateOf(false) }
+                    var pairingVisible by remember { mutableStateOf(false) }
+                    var pairingPage by remember { mutableStateOf(dev.akasha.feature.pairing.PairingMode.PICK) }
                     var diagnosticsSnapshot by remember { mutableStateOf(DiagnosticsSnapshot()) }
                     var microphone by remember { mutableStateOf(MicrophoneMode.Phone) }
                     var pendingBluetoothMode by remember { mutableStateOf(MicrophoneMode.Headset) }
@@ -467,6 +478,69 @@ class MainActivity : ComponentActivity() {
                                 privacyPrefs.edit().putBoolean("anonymous_telemetry", enabled).apply()
                             },
                         )
+                    } else if (pairingVisible) {
+                        val bidirectional by bidirectionalRuntime.state.collectAsState()
+                        BackHandler {
+                            bidirectionalRuntime.stop()
+                            pairingVisible = false
+                        }
+                        val pairingMode = when (bidirectional.phase) {
+                            BidirectionalRuntimePhase.Hosting ->
+                                dev.akasha.feature.pairing.PairingMode.HOST
+                            BidirectionalRuntimePhase.Joining ->
+                                dev.akasha.feature.pairing.PairingMode.CONNECTING
+                            BidirectionalRuntimePhase.InSession ->
+                                dev.akasha.feature.pairing.PairingMode.CONNECTED
+                            BidirectionalRuntimePhase.Failed ->
+                                dev.akasha.feature.pairing.PairingMode.FAILED
+                            BidirectionalRuntimePhase.Idle -> pairingPage
+                        }
+                        dev.akasha.feature.pairing.PairingScreen(
+                            state = dev.akasha.feature.pairing.PairingUiState(
+                                mode = pairingMode,
+                                hostQr = bidirectional.qrBitmap,
+                                hostUri = bidirectional.qrUri,
+                                message = bidirectional.error?.let {
+                                    getString(
+                                        when (it) {
+                                            BidirectionalError.NoConfig -> R.string.pairing_error_no_config
+                                            BidirectionalError.InvalidToken -> R.string.pairing_error_invalid_token
+                                            BidirectionalError.NoAddress -> R.string.pairing_error_no_address
+                                            BidirectionalError.Link -> R.string.pairing_error_link
+                                        },
+                                    )
+                                },
+                            ),
+                            session = bidirectional.session,
+                            onHostRequested = {
+                                val audio = captureBinder?.audio
+                                if (audio == null) {
+                                    Toast.makeText(
+                                        this,
+                                        R.string.pairing_error_no_capture,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                } else {
+                                    pairingPage = dev.akasha.feature.pairing.PairingMode.HOST
+                                    bidirectionalRuntime.startHost(audio)
+                                }
+                            },
+                            onJoinRequested = { uri ->
+                                captureBinder?.audio?.let { bidirectionalRuntime.startJoin(it, uri) }
+                            },
+                            onTurnRequest = bidirectionalRuntime::requestTurn,
+                            onTurnRelease = bidirectionalRuntime::releaseTurn,
+                            onCancel = {
+                                if (bidirectional.phase == BidirectionalRuntimePhase.Idle &&
+                                    pairingPage == dev.akasha.feature.pairing.PairingMode.PICK
+                                ) {
+                                    pairingVisible = false
+                                } else {
+                                    bidirectionalRuntime.stop()
+                                    pairingPage = dev.akasha.feature.pairing.PairingMode.PICK
+                                }
+                            },
+                        )
                     } else if (settingsVisible) {
                         BackHandler { settingsVisible = false }
                         SettingsScreen(
@@ -564,6 +638,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onSettings = { settingsVisible = true },
+                            onPairing = {
+                                pairingPage = dev.akasha.feature.pairing.PairingMode.PICK
+                                pairingVisible = true
+                            },
                             onDiagnostics = {
                                 diagnosticsReporter.record("diagnostics_opened")
                                 diagnosticsVisible = true
@@ -635,6 +713,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         sessionRuntime.close()
+        if (bidirectionalRuntimeLazy.isInitialized()) bidirectionalRuntime.close()
         localTranslator.close()
         bluetoothRouteManager.close()
         playbackController.close()

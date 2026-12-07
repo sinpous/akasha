@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.akasha.engine.bidirectional.BidirectionalUiState
+import dev.akasha.engine.bidirectional.TurnOwner
 
 enum class PairingMode { PICK, HOST, JOIN, CONNECTING, CONNECTED, FAILED }
 
@@ -38,7 +40,8 @@ data class PairingUiState(
 /**
  * Local pairing entry (development plan 11.2): one device shows a QR with the
  * LAN/Tailscale endpoint + PSK, the other scans or pastes it. Camera scanning
- * is TODO(step = "M1-scan"); pasting the token text works today.
+ * is TODO(step = "M1-scan"); pasting the token text works today. Once paired,
+ * the same screen hosts the half-duplex session: subtitles plus a talk button.
  */
 @Composable
 fun PairingScreen(
@@ -46,6 +49,9 @@ fun PairingScreen(
     onHostRequested: () -> Unit,
     onJoinRequested: (uri: String) -> Unit,
     onCancel: () -> Unit,
+    session: BidirectionalUiState? = null,
+    onTurnRequest: () -> Unit = {},
+    onTurnRelease: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -110,7 +116,45 @@ fun PairingScreen(
                 }
             }
             PairingMode.CONNECTING -> Text(stringResource(R.string.pairing_connecting))
-            PairingMode.CONNECTED -> Text(stringResource(R.string.pairing_connected))
+            PairingMode.CONNECTED -> {
+                val subs = session?.subtitles.orEmpty()
+                subs.takeLast(8).forEach { s ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = s.translation.ifBlank { stringResource(R.string.pairing_pending) },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = s.source,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(
+                                if (s.fromPeer) R.string.pairing_peer else R.string.pairing_you,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+                if (session?.degraded == true) {
+                    Text(stringResource(R.string.pairing_degraded), color = MaterialTheme.colorScheme.error)
+                }
+                val speaking = session?.turnOwner == TurnOwner.Local
+                Button(
+                    onClick = { if (speaking) onTurnRelease() else onTurnRequest() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        stringResource(
+                            if (speaking) R.string.pairing_finish_talking else R.string.pairing_talk_button,
+                        ),
+                    )
+                }
+                OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.pairing_end_session))
+                }
+            }
             PairingMode.FAILED -> {
                 Text(
                     text = state.message ?: stringResource(R.string.pairing_failed_generic),

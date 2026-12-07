@@ -23,4 +23,9 @@
     <string name="network_weak">较弱</string>
     <string name="network_offline">离线</string>
     <string name="local_translation_settings_unavailable">无法打开系统翻译模型设置</string>
+    <string name="pairing_error_no_config">请先在设置里添加同传（S2S）服务并填写 API Key</string>
+    <string name="pairing_error_invalid_token">配对码无效或版本不匹配</string>
+    <string name="pairing_error_no_address">未找到本机局域网地址，请连接 Wi-Fi 或 Tailscale</string>
+    <string name="pairing_error_link">配对连接失败，请确认两台设备在同一网络</string>
+    <string name="pairing_error_no_capture">录音服务未启动，请稍后重试</string>
 </resources>

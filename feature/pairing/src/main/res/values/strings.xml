@@ -10,4 +10,11 @@
     <string name="pairing_connecting">正在连接…</string>
     <string name="pairing_connected">已连接</string>
     <string name="pairing_failed_generic">配对失败</string>
+    <string name="pairing_pending">正在翻译…</string>
+    <string name="pairing_peer">对方</string>
+    <string name="pairing_you">我</string>
+    <string name="pairing_degraded">连接不稳定</string>
+    <string name="pairing_finish_talking">我说完了</string>
+    <string name="pairing_talk_button">按住说（点按开始）</string>
+    <string name="pairing_end_session">结束会话</string>
 </resources>

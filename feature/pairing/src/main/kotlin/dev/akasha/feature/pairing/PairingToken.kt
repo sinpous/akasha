@@ -19,6 +19,8 @@ data class PairingToken(
     val psk: String,
     val targetLanguage: String,
     val deviceId: String,
+    /** Language the host speaks; the joiner translates into this. */
+    val sourceLanguage: String = "zh",
 ) {
     override fun toString(): String = "PairingToken(host=$host, port=$port, lang=$targetLanguage)"
 

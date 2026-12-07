@@ -23,4 +23,9 @@
     <string name="network_weak">Weak</string>
     <string name="network_offline">Offline</string>
     <string name="local_translation_settings_unavailable">Unable to open system translation model settings</string>
+    <string name="pairing_error_no_config">Add an S2S provider with an API key in Settings first</string>
+    <string name="pairing_error_invalid_token">Invalid or incompatible pairing code</string>
+    <string name="pairing_error_no_address">No LAN address found; connect Wi-Fi or Tailscale</string>
+    <string name="pairing_error_link">Pairing connection failed; check both devices share one network</string>
+    <string name="pairing_error_no_capture">Capture service not ready; try again shortly</string>
 </resources>

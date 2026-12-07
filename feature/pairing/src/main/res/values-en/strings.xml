@@ -10,4 +10,11 @@
     <string name="pairing_connecting">Connecting…</string>
     <string name="pairing_connected">Connected</string>
     <string name="pairing_failed_generic">Pairing failed</string>
+    <string name="pairing_pending">Translating…</string>
+    <string name="pairing_peer">Peer</string>
+    <string name="pairing_you">You</string>
+    <string name="pairing_degraded">Unstable connection</string>
+    <string name="pairing_finish_talking">Done talking</string>
+    <string name="pairing_talk_button">Tap to speak</string>
+    <string name="pairing_end_session">End session</string>
 </resources>
