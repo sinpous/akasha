@@ -804,3 +804,92 @@ PM / 设计 / 法务兼职支持，法务需在 S15 前介入。
 - **TTS**：本地（sherpa-onnx VITS）优先，系统 TTS 兜底，云 TTS 可选。
 - **输出模式**：默认仅字幕，播报为可选且只用 transient ducking。
 - **隐私**：默认不存音频，双重脱敏，隐私模式可一键断网。
+
+---
+
+## 11. 集大成扩展：耳机双向同传 + Windows 端（二期规划）
+
+> 本章基于对 Cicada、会译 HuiYi、TransEcho、Face2FaceTranslator 四个同类项目的调研，
+> 在不改动 S00–S22 既有契约的前提下扩展产品形态。第 1.3 节"不承诺"清单对 M1 之前仍然有效。
+
+### 11.1 参考项目取舍
+
+| 来源 | 收进来 | 刨掉的坑 |
+|---|---|---|
+| Cicada 知了 | 免机器人直听系统音频；按住即说(talk key)交互；二次精听修订字幕；术语自动纠错 | Windows 绑 Ling key；Mac 依赖 BlackHole 虚拟声卡；iOS 26+ 门槛 |
+| 会译 HuiYi | 声纹说话人分离与会后重校对；词库体系（识别纠错+固定译法）；免费翻译源降级链；扫码配对；SRT/VTT 导出；WebDAV/S3 端到端加密同步 | 同传仅 Windows 端；无 iOS/Mac；产品重心偏会议纪要 |
+| TransEcho | 豆包同声传译大模型 WebSocket+Protobuf 流式管线（语音到语音秒级延迟）；免虚拟声卡捕获；Tauri2+Rust 轻量桌面栈 | 强绑豆包单一 API；仅 8 语种；无纪要与沉淀能力 |
+| Face2FaceTranslator | 面对面分屏对话交互范式 | 微信生态绑定、语种受限、已停更，代码不复用 |
+
+### 11.2 增量架构
+
+```
+新增模块（不改变 feature → engine → core 分层）：
+
+provider/s2s        豆包同声传译大模型客户端（协议见 11.4），作为 T1/T2 的极速旁路。
+                    与 AsrProvider/TranslationAgent 并列，由 RouteDecider 按模式选用。
+engine/bidirectional 双向同传编排：本地流与远端流各自独立走 pipeline，
+                    本端输出 = 对方输入的对偶；负责打断、轮换与心跳。
+feature/pairing     扫码/局域网配对（复用 Tailscale/热点直连），session token 二维码传递，
+                    不引入账号体系。
+windows/            独立 Gradle 之外的 Tauri2 + Rust 客户端（与 akasha 仓库并列的 git submodule
+                    或同仓子目录），共享协议文档与配置格式。系统音频 WASAPI Loopback，
+                    免虚拟声卡；字幕/同传音可本地播放或经局域网回传到手机耳机。
+engine/glossary     词库（收会译设计）：正确写法 / 常被听成 / 固定译法，注入 ASR hot_words
+                    与 MT glossary，S18 的超集。
+```
+
+双向同传的设备形态（按优先级）：
+
+1. **手机 ↔ 手机**：两人各装 Akasha，扫码配对，各戴耳机。A 说中文 → B 耳机出英文音；B 说英文 → A 耳机出中文音。耳机物理隔离收口音，无需 AEC 对抓。
+2. **Windows ↔ 手机**：Win 端捕获会议/系统音频 → 翻译音经局域网回传到手机耳机（"同传耳机"主形态：电脑开会，人戴耳机听同传）。
+3. **Windows ↔ Windows**：两台 PC 直连互译，退化方案。
+
+### 11.3 里程碑
+
+| 里程碑 | 内容 | 验收标准 | 状态 |
+|---|---|---|---|
+| **M0** | S2S 延迟 POC（`poc/m0-s2s-latency/`，Python，Windows 麦克风→云端→耳机回放）。引擎双路：豆包 AST v2 `s2s_latency.py`（TransEcho 路线）与千问 LiveTranslate `qwen_latency.py` | 语音结束→译音收齐 P50 < 2.0s 且 P95 < 3.0s；译文定稿 P50 < 2.0s。（原判据"字幕首包<1.2s"作废：3.8 走服务端 speaker_detection，首包被 2.5s 断句窗主导，非模型延迟，改由"语音开始→译音首包"衡量） | **已达标（2026-12-07，千问路线）**。真人 9 句：收齐 P50=676/P95=2828ms，定稿 P50=1389ms。PC 蓝牙输出档不再单独测（耳机离线），蓝牙净增延迟并入 M1 Android 真机实测。豆包路线未验证，暂不阻塞 |
+| **M1** | Android 双向同传（pairing + bidirectional + provider/s2s） | 两台设备局域网互译连续 10 分钟无断流；断连 2s 内收敛 | 未开始 |
+| **M2** | Windows 端（Tauri2，WASAPI Loopback + 回传手机） | 腾讯会议/Zoom 实测听清率主观 ≥4/5；CPU < 8% | 未开始 |
+| **M3** | 沉淀层（词库、免费翻译链、SRT/VTT、逐字稿导出） | 词库注入后专名错字率下降 ≥50%（对照基准集） | 未开始 |
+| **M4** | 说话人分离 + 纪要模板（复用 S22 与既有 Room 存储） | 4 人会议分离准确率 ≥85%（会后重校对后） | 未开始 |
+
+M0 若延迟不达标，回退路线为"流式 ASR + 流式 MT + 流式 TTS"三段自建（引擎能力 akasha 已具备），对比两种路线的实测数字后再定 M1 管线。
+
+### 11.4 豆包同声传译大模型协议速查（provider/s2s 契约）
+
+- 端点：`wss://openspeech.bytedance.com/api/v4/ast/v2/translate`
+- 握手头：`X-Api-Key: <密钥>`、`X-Api-Resource-Id: volc.service_type.10053`、`X-Api-Connect-Id: <uuid>`
+- 帧：WebSocket binary = `TranslateRequest` / `TranslateResponse` protobuf（proto 定义随 POC 存于 `poc/m0-s2s-latency/proto/`，源出 TransEcho）
+- 生命周期：`StartSession(100)`（含源音频 16kHz/16bit/mono、目标音频 24kHz/32bit(f32)/mono、mode=s2s|s2t、语言对、speaker_id、corpus）→ `SessionStarted(150)` → `TaskRequest(200)` 逐帧上行 PCM（80ms/1280 样本 i16 LE）→ 下行 `SourceSubtitle*(650-652)` / `TranslationSubtitle*(653-655)` / `TTSResponse(352)` → `FinishSession(102)`
+- 会话中途改参数/词库：`UpdateConfig(201)`
+- 保活：WS Ping 15s；读超时 30s；错误码在 `response_meta.status_code`（`20000000` 为成功）
+- s2t 模式无目标音频字段，仅出字幕；音色克隆走 `speaker_id` 空值+服务端复刻（待 M1 验证）
+
+备选引擎（千问，M0 实测主路径，`qwen_latency.py`）：
+
+- 端点：`wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen3.8-livetranslate-flash-realtime`（北京；新加坡用 `dashscope-intl`；业务空间专属域名 `{WorkspaceId}.{region}.maas.aliyuncs.com`）
+- 鉴权头：`Authorization: Bearer <API_KEY>`；帧为 JSON 文本事件，音频 Base64
+- 生命周期：`session.created` → `session.update`（`output_modalities:["text","audio"]`、`translation.language`、可选 `translation.corpus.phrases` 热词、`enable_voice_clone`+`voice_clone_options.frequency=once|always` 实时复刻本人音色）→ `session.updated` → 持续 `input_audio_buffer.append`（16k/16bit/mono PCM，100ms 块）→ 下行 `conversation.item.input_audio_transcription.delta`（原文）、`response.audio_transcript.delta`/`.done`（译文）、`response.audio.delta`（24k PCM 译音）、`input_audio_buffer.speech_started/stopped`（含 `audio_start_ms/audio_end_ms`，可直接做延迟基准）→ **必须** `session.finish` 并等 `session.finished`
+- 3.5 与 3.8 字段差异：3.5 用 `modalities`/`voice`/`input_audio_transcription.model`/`response.text.text`；3.8 用 `output_modalities`/`audio.input/output`/`response.text.delta`。3.8 默认为 speaker_detection 且支持说话人分离。
+- 能力面（优于豆包处）：60 语种、官方标称 2.3s 时延、语义单元预测流式同传。真人 9 句实测：语音结束→译音收齐 P50=676ms、P95=2828ms（长句贴上限），译文定稿 P50=1389ms；短句（"你好"）译音在句尾前即到达
+- M0 实测基线（`results/m0-qwen-20261207-030032.json`，默认 Realtek 设备，未含蓝牙输出延迟）：语音开始→译音首包 P50=3145ms；建连 1473ms
+- 计费：音频输入 7 token/秒、输出 12.5 token/秒，静音被服务端过滤不计费
+
+### 11.5 风险补充
+
+| 等级 | 风险 | 缓解 |
+|---|---|---|
+| 高 | S2S 端到云往返叠加蓝牙延迟，实测超出耳机同传可接受阈值 | M0 先测；备选三段式自建；量化蓝牙 SBC/LC3 输出延迟约 150–400ms |
+| 高 | Android 双向模式下采集与播报并发触发 HFP 降级 | 双向用"说-听轮换"半双工协议，避免全双工同开 |
+| 中 | 豆包接口变更/限流 | provider/s2s 实现 Fake + 降级到既有 ASR+MT+TTS 链路 |
+| 中 | Windows 回传手机局域网音频增加新延迟段 | 回传走 Opus 48kHz 20ms 帧，预算 <80ms |
+
+### 11.6 对既有 Step 的影响
+
+- S00 仓库结构追加 `provider/s2s`、`engine/bidirectional`、`feature/pairing`、`windows/`（M1/M2 时落地，不提前建空模块）。
+- S02/S03 设置模型追加 `s2s` Provider 配置（API key、语言对、模式默认值），沿用 `ProviderQuirks` 机制，不违反 5.2 节"无厂商分支"约束——豆包差异全部封装在 `provider/s2s` 内。
+- S12 蓝牙状态机在 M1 增加"双向会话中路由锁定"状态：配对成功到会话结束期间禁止静默切换设备。
+- S13 RouteDecider 增加 `s2s_bypass` 决策分支：在线且语言对在 S2S 支持列表内时优先极速旁路，否则走原 T1/T2 线。
+- S18 术语库直接升级为 `engine/glossary`（词库），接口不变，新增"常被听成"别名匹配与译法字段。

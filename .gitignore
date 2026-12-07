@@ -12,3 +12,7 @@ captures/
 .cxx/
 __pycache__/
 *.pyc
+
+.env
+poc/**/gen/
+poc/m0-s2s-latency/results/
