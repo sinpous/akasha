@@ -21,7 +21,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK components
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
       - run: scripts/test_module_boundaries.sh
       - run: ./gradlew build :app:bundleRelease checkModuleBoundaries --stacktrace
       - run: scripts/scan_release_secrets.sh app/build/outputs/apk/release/app-release.apk
