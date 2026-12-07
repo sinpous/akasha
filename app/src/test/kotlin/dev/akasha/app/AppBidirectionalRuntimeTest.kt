@@ -80,9 +80,12 @@ class AppBidirectionalRuntimeTest {
 
         joiner.startJoin(joinAudio.consumeAsFlow(), uri)
         withTimeout(5_000) {
-            while (joiner.state.value.phase != BidirectionalRuntimePhase.InSession) delay(20)
+            while (host.state.value.phase != BidirectionalRuntimePhase.InSession ||
+                joiner.state.value.phase != BidirectionalRuntimePhase.InSession
+            ) {
+                delay(20)
+            }
         }
-        assertEquals(BidirectionalRuntimePhase.InSession, host.state.value.phase)
 
         // B takes the turn and one utterance relays to A.
         withTimeout(5_000) {
