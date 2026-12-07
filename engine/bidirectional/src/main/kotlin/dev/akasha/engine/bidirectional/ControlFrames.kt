@@ -12,21 +12,27 @@ import kotlinx.serialization.json.Json
  */
 @Serializable
 sealed interface ControlFrame {
+    @Serializable
     @SerialName("hello")
     data class Hello(val protocol: Int, val deviceId: String, val targetLanguage: String) : ControlFrame
 
+    @Serializable
     @SerialName("welcome")
     data class Welcome(val protocol: Int, val deviceId: String, val targetLanguage: String) : ControlFrame
 
+    @Serializable
     @SerialName("turn_request")
     data class TurnRequest(val requestId: String, val requestedAtMs: Long) : ControlFrame
 
+    @Serializable
     @SerialName("turn_granted")
     data class TurnGranted(val requestId: String) : ControlFrame
 
+    @Serializable
     @SerialName("turn_released")
     data class TurnReleased(val reason: String) : ControlFrame
 
+    @Serializable
     @SerialName("subtitle")
     data class Subtitle(
         val utteranceId: String,
@@ -38,9 +44,11 @@ sealed interface ControlFrame {
     ) : ControlFrame
 
     /** Translated voice for the peer's earphones; base64 24 kHz mono PCM16. */
+    @Serializable
     @SerialName("remote_audio")
     data class RemoteAudio(val utteranceId: String, val pcmBase64: String, val isLast: Boolean) : ControlFrame
 
+    @Serializable
     @SerialName("heartbeat")
     data class Heartbeat(val sentAtMs: Long) : ControlFrame
 }
