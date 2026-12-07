@@ -126,4 +126,10 @@
     <string name="template_ollama">Ollama (local)</string>
     <string name="template_lm_studio">LM Studio (local)</string>
     <string name="template_custom">Custom</string>
+    <string name="template_qwen_livetranslate">Qwen LiveTranslate</string>
+    <string name="s2s_model">S2S model</string>
+    <string name="s2s_model_required">S2S model is required</string>
+    <string name="realtime_s2s_url">S2S realtime URL (wss://)</string>
+    <string name="invalid_realtime_s2s_url">S2S realtime URL must be a wss:// link</string>
+    <string name="realtime_s2s_url_required">S2S realtime URL is required</string>
 </resources>

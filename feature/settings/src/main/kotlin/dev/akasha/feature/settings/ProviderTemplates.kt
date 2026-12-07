@@ -12,6 +12,8 @@ internal data class ProviderTemplate(
     val asrModel: String = "",
     val ttsModel: String = "",
     val ttsVoice: String = "",
+    val s2sModel: String = "",
+    val realtimeWsUrl: String = "",
 )
 
 internal val providerTemplates = listOf(
@@ -28,6 +30,14 @@ internal val providerTemplates = listOf(
         asrModel = "FunAudioLLM/SenseVoiceSmall",
         ttsModel = "FunAudioLLM/CosyVoice2-0.5B",
         ttsVoice = "FunAudioLLM/CosyVoice2-0.5B:anna",
+    ),
+    ProviderTemplate(
+        id = "qwen_livetranslate",
+        nameRes = R.string.template_qwen_livetranslate,
+        baseUrl = "https://dashscope.aliyuncs.com/api-ws/v1",
+        kinds = setOf(ProviderKind.S2S),
+        s2sModel = "qwen3.8-livetranslate-flash-realtime",
+        realtimeWsUrl = "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
     ),
     ProviderTemplate("openrouter", R.string.template_openrouter, "https://openrouter.ai/api/v1"),
     ProviderTemplate("groq", R.string.template_groq, "https://api.groq.com/openai/v1"),

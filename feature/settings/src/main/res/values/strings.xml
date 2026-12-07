@@ -126,4 +126,10 @@
     <string name="template_ollama">Ollama（本地）</string>
     <string name="template_lm_studio">LM Studio（本地）</string>
     <string name="template_custom">自定义</string>
+    <string name="template_qwen_livetranslate">通义千问实时翻译</string>
+    <string name="s2s_model">同传模型</string>
+    <string name="s2s_model_required">同传模型不能为空</string>
+    <string name="realtime_s2s_url">同传实时地址（wss://）</string>
+    <string name="invalid_realtime_s2s_url">同传实时地址必须是 wss:// 链接</string>
+    <string name="realtime_s2s_url_required">同传实时地址不能为空</string>
 </resources>

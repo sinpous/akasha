@@ -24,6 +24,7 @@ class ProviderEditorTest {
             realtimeWsUrl = "wss://example.com/v1/realtime",
             ttsModel = "tts",
             ttsVoice = "voice",
+            s2sModel = "qwen3.8-livetranslate-flash-realtime",
             extraHeaders = mapOf("X-Test" to "value"),
             enabled = false,
             kinds = ProviderKind.entries.toSet(),
@@ -60,7 +61,10 @@ class ProviderEditorTest {
     fun `all required templates are present without embedded keys`() {
         val ids = providerTemplates.map { it.id }.toSet()
         assertEquals(
-            setOf("openai", "deepseek", "moonshot", "zhipu", "siliconflow", "openrouter", "groq", "ollama", "lm_studio", "custom"),
+            setOf(
+                "openai", "deepseek", "moonshot", "zhipu", "siliconflow", "qwen_livetranslate",
+                "openrouter", "groq", "ollama", "lm_studio", "custom",
+            ),
             ids,
         )
         assertTrue(providerTemplates.first { it.id == "ollama" }.baseUrl.startsWith("http://127.0.0.1"))
@@ -171,5 +175,35 @@ class ProviderEditorTest {
         ).toProfile()
 
         assertNull(profile.realtimeWsUrl)
+    }
+
+    @Test
+    fun `s2s provider requires model and realtime url`() {
+        val base = ProviderEditor(
+            displayName = "qwen-s2s",
+            baseUrl = "https://dashscope.aliyuncs.com/api-ws/v1",
+            kinds = setOf(ProviderKind.S2S),
+        )
+        assertEquals(R.string.s2s_model_required, validateEditor(base, emptySet()))
+        assertEquals(
+            R.string.realtime_s2s_url_required,
+            validateEditor(base.copy(s2sModel = "m"), emptySet()),
+        )
+        assertEquals(
+            R.string.invalid_realtime_s2s_url,
+            validateEditor(
+                base.copy(s2sModel = "m", realtimeWsUrl = "https://example.com/v1/realtime"),
+                emptySet(),
+            ),
+        )
+        assertNull(
+            validateEditor(
+                base.copy(
+                    s2sModel = "m",
+                    realtimeWsUrl = "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
+                ),
+                emptySet(),
+            ),
+        )
     }
 }

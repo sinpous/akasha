@@ -425,9 +425,14 @@ private fun ProviderEditPage(
                                         kinds = if (template.id == "custom") state.kinds else template.kinds,
                                         chatModel = if (template.id == "custom") state.chatModel else template.chatModel,
                                         asrModel = if (template.id == "custom") state.asrModel else template.asrModel,
-                                        realtimeWsUrl = if (template.id == "custom") state.realtimeWsUrl else "",
                                         ttsModel = if (template.id == "custom") state.ttsModel else template.ttsModel,
                                         ttsVoice = if (template.id == "custom") state.ttsVoice else template.ttsVoice,
+                                        s2sModel = if (template.id == "custom") state.s2sModel else template.s2sModel,
+                                        realtimeWsUrl = if (template.id == "custom") {
+                                            state.realtimeWsUrl
+                                        } else {
+                                            template.realtimeWsUrl.ifEmpty { state.realtimeWsUrl }
+                                        },
                                     )
                                     templateExpanded = false
                                 },
@@ -491,6 +496,36 @@ private fun ProviderEditPage(
                             leadingIcon = if (kind in state.kinds) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null,
                         )
                     }
+                }
+            }
+            if (ProviderKind.S2S in state.kinds) {
+                item {
+                    ModelField(
+                        label = stringResource(R.string.s2s_model),
+                        value = state.s2sModel,
+                        models = models,
+                        errorText = if (validationError == R.string.s2s_model_required) {
+                            stringResource(R.string.s2s_model_required)
+                        } else null,
+                        onValueChange = { state = state.copy(s2sModel = it) },
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = state.realtimeWsUrl,
+                        onValueChange = { state = state.copy(realtimeWsUrl = it) },
+                        label = { Text(stringResource(R.string.realtime_s2s_url)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Next,
+                        ),
+                        isError = validationError == R.string.invalid_realtime_s2s_url,
+                        supportingText = if (validationError == R.string.invalid_realtime_s2s_url) {
+                            { Text(stringResource(R.string.invalid_realtime_s2s_url)) }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
             if (ProviderKind.CHAT in state.kinds) {
@@ -1345,6 +1380,9 @@ internal fun validateConnectionEditor(editor: ProviderEditor, allowedCleartextHo
         ProviderKind.ASR in editor.kinds && editor.realtimeWsUrl.isNotBlank() &&
             !NetworkEndpointPolicy.isValidRealtimeWebSocketUrl(editor.realtimeWsUrl, allowedCleartextHosts) ->
             R.string.invalid_realtime_asr_url
+        ProviderKind.S2S in editor.kinds && editor.realtimeWsUrl.isNotBlank() &&
+            !NetworkEndpointPolicy.isValidRealtimeWebSocketUrl(editor.realtimeWsUrl, allowedCleartextHosts) ->
+            R.string.invalid_realtime_s2s_url
         else -> null
     }
 }
@@ -1355,6 +1393,8 @@ internal fun validateEditor(editor: ProviderEditor, allowedCleartextHosts: Set<S
         ProviderKind.ASR in editor.kinds && editor.asrModel.isBlank() -> R.string.asr_model_required
         ProviderKind.TTS in editor.kinds && editor.ttsModel.isBlank() -> R.string.tts_model_required
         ProviderKind.TTS in editor.kinds && editor.ttsVoice.isBlank() -> R.string.tts_voice_required
+        ProviderKind.S2S in editor.kinds && editor.s2sModel.isBlank() -> R.string.s2s_model_required
+        ProviderKind.S2S in editor.kinds && editor.realtimeWsUrl.isBlank() -> R.string.realtime_s2s_url_required
         else -> null
     }
 

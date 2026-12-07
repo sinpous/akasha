@@ -22,6 +22,7 @@ internal data class ProviderEditor(
     val realtimeWsUrl: String = "",
     val ttsModel: String = "",
     val ttsVoice: String = "",
+    val s2sModel: String = "",
     val headers: List<HeaderField> = emptyList(),
     val enabled: Boolean = true,
 ) {
@@ -36,10 +37,11 @@ internal data class ProviderEditor(
             chatModel = chatModel.trim().ifEmpty { null },
             asrModel = asrModel.trim().ifEmpty { null },
             realtimeWsUrl = realtimeWsUrl.trim().takeIf {
-                ProviderKind.ASR in kinds && it.isNotEmpty()
+                (ProviderKind.ASR in kinds || ProviderKind.S2S in kinds) && it.isNotEmpty()
             },
             ttsModel = ttsModel.trim().ifEmpty { null },
             ttsVoice = ttsVoice.trim().ifEmpty { null },
+            s2sModel = s2sModel.trim().ifEmpty { null },
             extraHeaders = headers
                 .map { it.key.trim() to it.value.trim() }
                 .filter { (key, _) -> key.isNotEmpty() }
@@ -62,6 +64,7 @@ internal data class ProviderEditor(
             realtimeWsUrl = profile.realtimeWsUrl.orEmpty(),
             ttsModel = profile.ttsModel.orEmpty(),
             ttsVoice = profile.ttsVoice.orEmpty(),
+            s2sModel = profile.s2sModel.orEmpty(),
             headers = profile.extraHeaders.map { (key, value) -> HeaderField(key = key, value = value) },
             enabled = profile.enabled,
         )
