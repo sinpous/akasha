@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.flow
 class FakeS2sProvider(
     override val id: String = "fake-s2s",
     private val latencyMs: Long = 0,
-    private val script: (utteranceIndex: Int, options: S2sOptions) -> List<S2sEvent> = ::defaultScript,
+    private val script: (utteranceIndex: Int, options: S2sOptions) -> List<S2sEvent> = ::s2sDefaultScript,
     failAfter: Int? = null,
     errorRate: Double = 0.0,
     random: Random = Random.Default,
@@ -79,23 +79,21 @@ class FakeS2sProvider(
     private fun closedError() = ProviderError(ProviderError.Code.CLOSED, "provider closed", retryable = false)
 
     private fun closedEvent() = S2sEvent.Error(closedError(), recoverable = false)
-
-    companion object {
-        /** One synthetic utterance: source partial/final, translation partial/final, one audio chunk. */
-        fun defaultScript(index: Int, options: S2sOptions): List<S2sEvent> {
-            val id = "utt-$index"
-            return listOf(
-                S2sEvent.SpeechStarted(id, (index - 1) * 2_000L, null),
-                S2sEvent.SourcePartial(id, "原文片段 $index"),
-                S2sEvent.SourceFinal(id, "原文片段 $index"),
-                S2sEvent.TranslationPartial(id, "translation $index"),
-                S2sEvent.TranslationFinal(id, "translation $index to ${options.targetLanguage}"),
-                S2sEvent.Audio(id, PcmChunk(SILENCE, 24_000, (index - 1) * 2_000L)),
-                S2sEvent.Audio(id, PcmChunk(SILENCE, 24_000, (index - 1) * 2_000L, isLast = true)),
-                S2sEvent.SpeechStopped(id, index * 2_000L - 500),
-            )
-        }
-
-        private val SILENCE = ByteArray(240)
-    }
 }
+
+/** One synthetic utterance: source partial/final, translation partial/final, two audio chunks. */
+fun s2sDefaultScript(index: Int, options: S2sOptions): List<S2sEvent> {
+    val id = "utt-$index"
+    return listOf(
+        S2sEvent.SpeechStarted(id, (index - 1) * 2_000L, null),
+        S2sEvent.SourcePartial(id, "原文片段 $index"),
+        S2sEvent.SourceFinal(id, "原文片段 $index"),
+        S2sEvent.TranslationPartial(id, "translation $index"),
+        S2sEvent.TranslationFinal(id, "translation $index to ${options.targetLanguage}"),
+        S2sEvent.Audio(id, PcmChunk(S2S_SCRIPT_SILENCE, 24_000, (index - 1) * 2_000L)),
+        S2sEvent.Audio(id, PcmChunk(S2S_SCRIPT_SILENCE, 24_000, (index - 1) * 2_000L, isLast = true)),
+        S2sEvent.SpeechStopped(id, index * 2_000L - 500),
+    )
+}
+
+private val S2S_SCRIPT_SILENCE = ByteArray(240)

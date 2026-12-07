@@ -52,10 +52,6 @@ class InMemoryPeerTransport private constructor(
         }
     }
 
-    fun attachPeer(peer: InMemoryPeerTransport) {
-        peerRef.set(peer)
-    }
-
     companion object {
         fun pair(): Pair<InMemoryPeerTransport, InMemoryPeerTransport> {
             val leftRef = AtomicReference<InMemoryPeerTransport?>()

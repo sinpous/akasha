@@ -9,13 +9,13 @@ import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -115,10 +115,11 @@ class BidirectionalController(
     private suspend fun run() {
         transport.open()
         transport.send(ControlFrames.encode(ControlFrame.Hello(PROTOCOL, deviceId, options.targetLanguage)))
-        val collector = launch { collectIncoming() }
-        val heartbeat = launch { pumpHeartbeat() }
-        val localLeg = launch { runLocalLeg() }
-        listOf(collector, heartbeat, localLeg).joinAll()
+        coroutineScope {
+            launch { collectIncoming() }
+            launch { pumpHeartbeat() }
+            launch { runLocalLeg() }
+        }
     }
 
     private suspend fun collectIncoming() {
