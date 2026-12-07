@@ -49,6 +49,7 @@ fun PairingScreen(
     onHostRequested: () -> Unit,
     onJoinRequested: (uri: String) -> Unit,
     onCancel: () -> Unit,
+    onJoinModeRequested: () -> Unit = onHostRequested,
     session: BidirectionalUiState? = null,
     onTurnRequest: () -> Unit = {},
     onTurnRelease: () -> Unit = {},
@@ -71,6 +72,9 @@ fun PairingScreen(
                 Button(onClick = onHostRequested, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.pairing_host_button))
                 }
+                Button(onClick = onJoinModeRequested, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.pairing_join_button))
+                }
                 OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.pairing_cancel))
                 }
@@ -84,11 +88,13 @@ fun PairingScreen(
                     )
                 }
                 state.hostUri?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
                 }
                 Text(stringResource(R.string.pairing_host_hint))
                 OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {

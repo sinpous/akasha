@@ -17,4 +17,5 @@
     <string name="pairing_finish_talking">Done talking</string>
     <string name="pairing_talk_button">Tap to speak</string>
     <string name="pairing_end_session">End session</string>
+    <string name="pairing_join_button">Join pairing</string>
 </resources>

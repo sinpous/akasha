@@ -17,4 +17,5 @@
     <string name="pairing_finish_talking">我说完了</string>
     <string name="pairing_talk_button">按住说（点按开始）</string>
     <string name="pairing_end_session">结束会话</string>
+    <string name="pairing_join_button">加入配对</string>
 </resources>

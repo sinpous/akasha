@@ -528,6 +528,9 @@ class MainActivity : ComponentActivity() {
                             onJoinRequested = { uri ->
                                 captureBinder?.audio?.let { bidirectionalRuntime.startJoin(it, uri) }
                             },
+                            onJoinModeRequested = {
+                                pairingPage = dev.akasha.feature.pairing.PairingMode.JOIN
+                            },
                             onTurnRequest = bidirectionalRuntime::requestTurn,
                             onTurnRelease = bidirectionalRuntime::releaseTurn,
                             onCancel = {
