@@ -286,7 +286,8 @@ class QwenS2sProvider(
             val code = (element as? JsonObject)?.get("code")?.jsonPrimitive?.contentOrNull.orEmpty()
             val message = (element as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull ?: "s2s error"
             val mapped = when {
-                "auth" in code.lowercase() || "api-key" in code.lowercase() -> ProviderError.Code.UNAUTHORIZED
+                "auth" in code.lowercase() || "apikey" in code.lowercase() ||
+                    "api-key" in code.lowercase() -> ProviderError.Code.UNAUTHORIZED
                 "rate" in code.lowercase() -> ProviderError.Code.RATE_LIMITED
                 else -> ProviderError.Code.INVALID_RESPONSE
             }

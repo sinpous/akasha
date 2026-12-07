@@ -8,6 +8,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.CertificatePinner
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -45,7 +46,7 @@ class GlossarySyncTest {
             val trustedClient = OkHttpClient.Builder()
                 .sslSocketFactory(clientCertificates.sslSocketFactory(), clientCertificates.trustManager)
                 .build()
-            val endpoint = server.url("/v1/glossary/exchange").toString()
+            val endpoint = server.localUrl("/v1/glossary/exchange").toString()
             val source = requireNotNull(
                 PinnedGlossarySyncSource.createOrNull(
                     endpoint,
@@ -90,7 +91,7 @@ class GlossarySyncTest {
             val trustedClient = OkHttpClient.Builder()
                 .sslSocketFactory(clientCertificates.sslSocketFactory(), clientCertificates.trustManager)
                 .build()
-            val endpoint = server.url("/v1/glossary/exchange").toString()
+            val endpoint = server.localUrl("/v1/glossary/exchange").toString()
             val pinned = requireNotNull(
                 PinnedGlossarySyncSource.createOrNull(
                     endpoint,
@@ -155,4 +156,9 @@ class GlossarySyncTest {
 
         assertTrue(runCatching { source.exchange(emptyList()) }.isFailure)
     }
+
+    /** MockWebServer.url() renders 127.0.0.1 on Windows; pinned certs use SAN localhost. */
+    private fun okhttp3.mockwebserver.MockWebServer.localUrl(path: String): HttpUrl =
+        url(path).newBuilder().apply { host("localhost") }.build()
+
 }

@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
 
 class SettingsRepositoryTest {
@@ -35,6 +37,11 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    @DisabledOnOs(
+        OS.WINDOWS,
+        disabledReason = "androidx DataStore atomic write uses renameTo over an existing file, which Windows " +
+            "rejects; the Android runtime (POSIX semantics) and CI (Linux) are unaffected.",
+    )
     fun `upsert replaces matching uuid and preserves optional fields`() = runTest {
         val repository = repository(directory.resolve("replace.pb").toFile(), FakeApiKeyStore())
         repository.upsert(profile(displayName = "old"), "key").getOrThrow()
@@ -56,6 +63,10 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    @DisabledOnOs(
+        OS.WINDOWS,
+        disabledReason = "Second atomic write renames over the existing store file; Windows rejects the rename.",
+    )
     fun `delete removes profile and referenced key`() = runTest {
         val keys = FakeApiKeyStore()
         val repository = repository(directory.resolve("delete.pb").toFile(), keys)

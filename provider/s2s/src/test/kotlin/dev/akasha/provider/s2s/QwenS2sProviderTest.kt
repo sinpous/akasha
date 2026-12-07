@@ -6,7 +6,7 @@ import dev.akasha.provider.api.S2sOptions
 import java.util.Base64
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -21,12 +21,14 @@ class QwenS2sProviderTest {
     private val server = MockWebServer()
 
     @AfterEach
-    fun shutdown() = server.shutdown()
+    fun shutdown() {
+        runCatching { server.shutdown() }
+    }
 
     /** Scripted Qwen-LiveTranslate server: created/updated, one utterance, finished. */
     private fun stubServer() {
-        server.enqueueResponse(
-            MockResponse.Builder()
+        server.enqueue(
+            MockResponse()
                 .withWebSocketUpgrade(object : WebSocketListener() {
                     override fun onOpen(webSocket: WebSocket, response: Response) {
                         webSocket.send("""{"type":"session.created","session":{"id":"s1"}}""")
@@ -71,7 +73,6 @@ class QwenS2sProviderTest {
                         }
                     }
                 })
-                .build(),
         )
     }
 
@@ -80,12 +81,12 @@ class QwenS2sProviderTest {
             id = "qwen-test",
             wsUrl = server.url("/api-ws/v1/realtime").toString().replace("http", "ws"),
             apiKey = "test-key",
-            allowedCleartextHosts = setOf("localhost"),
+            allowedCleartextHosts = setOf("localhost", "127.0.0.1"),
         ),
     )
 
     @Test
-    fun `session lifecycle maps server events to S2sEvent stream`() = runTest {
+    fun `session lifecycle maps server events to S2sEvent stream`() = runBlocking {
         stubServer()
         val events = provider()
             .translate(flowOf(AudioChunk(ByteArray(3200), timestampMs = 0)), S2sOptions(targetLanguage = "en"))
@@ -104,15 +105,15 @@ class QwenS2sProviderTest {
     }
 
     @Test
-    fun `error event surfaces as non-recoverable provider error`() = runTest {
-        server.enqueueResponse(
-            MockResponse.Builder()
+    fun `error event surfaces as non-recoverable provider error`() = runBlocking {
+        server.enqueue(
+            MockResponse()
                 .withWebSocketUpgrade(object : WebSocketListener() {
                     override fun onOpen(webSocket: WebSocket, response: Response) {
                         webSocket.send("""{"type":"error","error":{"code":"InvalidApiKey","message":"bad key"}}""")
+                        webSocket.close(1000, "reject")
                     }
-                })
-                .build(),
+                }),
         )
         val events = provider()
             .translate(flowOf(AudioChunk(ByteArray(3200), 0)), S2sOptions("en"))
@@ -123,7 +124,7 @@ class QwenS2sProviderTest {
     }
 
     @Test
-    fun `session update payload carries target language and hot words`() = runTest {
+    fun `session update payload carries target language and hot words`() = runBlocking {
         stubServer()
         // The stub only answers session.update; asserting the payload itself is
         // covered by the happy-path mapping above reaching the utterance stage.

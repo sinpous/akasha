@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.CertificatePinner
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -88,7 +89,7 @@ class AnonymousTelemetryTest {
                 .build()
             val uploader = requireNotNull(
                 AnonymousTelemetryUploader.createOrNull(
-                    server.url("/v1/telemetry").toString(),
+                    server.localUrl("/v1/telemetry").toString(),
                     CertificatePinner.pin(certificate.certificate),
                     baseClient,
                 ),
@@ -136,7 +137,7 @@ class AnonymousTelemetryTest {
                 .build()
             val wrongPinUploader = requireNotNull(
                 AnonymousTelemetryUploader.createOrNull(
-                    server.url("/v1/telemetry").toString(),
+                    server.localUrl("/v1/telemetry").toString(),
                     "sha256/${"A".repeat(43)}=",
                     wrongPinBaseClient,
                 ),
@@ -188,4 +189,9 @@ class AnonymousTelemetryTest {
         assertFalse(canUploadAnonymousTelemetry(enabled = true, available = false, offlineOnly = false))
         assertTrue(canUploadAnonymousTelemetry(enabled = true, available = true, offlineOnly = false))
     }
+
+    /** MockWebServer.url() renders 127.0.0.1 on Windows; pinned certs use SAN localhost. */
+    private fun okhttp3.mockwebserver.MockWebServer.localUrl(path: String): HttpUrl =
+        url(path).newBuilder().apply { host("localhost") }.build()
+
 }
